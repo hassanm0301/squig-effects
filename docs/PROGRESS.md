@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: **4**. The specification is in [PLAN.md](PLAN.md).
+Current phase: **5**. The specification is in [PLAN.md](PLAN.md).
 
 ## Phase 1: foundation and core maths — done
 
@@ -64,3 +64,24 @@ Notes:
 - The unit tests use a stand-in for EasyEffects (`crates/squig-easyfx/src/fake.rs`), which also serves the tests of other
   crates.
 - The sandbox script now passes the location of the Rust tools on, so `cargo` works inside it.
+
+## Phase 4: first complete path — done
+
+Exit check, 2026-12-22, EasyEffects 8.3.3 in the sandbox (`tools/checks/first-path.sh`):
+
+| Check | Result |
+| --- | --- |
+| Open the example share link from the menu, press *Equalize*, name the EQ, drag a slider, type a gain, save, apply | pass, with mouse and keyboard events only |
+| Ask EasyEffects itself what it has loaded | pass: preset name, preamp and the two active bands on both sides |
+
+Notes:
+
+- `tools/checks` holds scripts that use the window like a person does. `Driver.qml` finds controls by their text. The app
+  loads a script with the hidden option `--script`. Add `--sample` to use made-up data without network and EasyEffects.
+  **Without `--sample` or the sandbox, the app talks to the EasyEffects of the desktop.**
+- The check found a real mistake: the desktop style takes over a number after every key, so `-4.5` ended as `-4`. The number
+  boxes have their own text field now, like those of EasyEffects.
+- A new EQ has 10 peak bands at the octaves from 32 Hz to 16 kHz with gain 0, and is named *My EQ*. If a model has saved
+  EQs, *Equalize* opens the newest one.
+- Bands with a gain of 0 are not sent to EasyEffects.
+- The list on the left can be hidden with a button next to *Effects* or with F9.
