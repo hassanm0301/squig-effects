@@ -286,6 +286,8 @@ Folder permissions 0700. Backups are never removed automatically.
 5. Put back the global bypass.
 6. Read back, compare and report differences. Bands at or above `numBands` count too, because the user sees them again after
    raising the number.
+7. Remove `Squig - Restored setup`. It holds no values, so anybody who chose it later would reset all settings.
+   EasyEffects works without the file and forgets its name at the next start.
 
 Empty string values cannot be sent. Skeleton defaults cover them.
 
@@ -581,7 +583,7 @@ pass.
 - Socket client with a fake server for tests, property table and its generator, presets, backup, restore, apply, autoload,
   preview, status.
 - **Exit:** in the sandbox, with every available plugin set to unusual values: apply, read back, restore, and no
-  differences except inactive bands. Also: missing socket, EasyEffects quitting half-way, full disk, read-only folder.
+  differences. Also: missing socket, EasyEffects quitting half-way, full disk, read-only folder.
 
 ### Phase 4: first complete path
 - Library, settings, Browse, graph, targets, Equalizer with sliders and popup, save, apply dialog, Preferences with

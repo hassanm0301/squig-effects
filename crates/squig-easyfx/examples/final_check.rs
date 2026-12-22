@@ -106,15 +106,10 @@ fn check() -> Result<bool, Box<dyn Error>> {
     if is_same && is_applied {
         std::fs::remove_file(&preset)?;
     }
-    // EasyEffects counts how often a preset was used, and a restore may need a preset of its own.
-    let expected = [
-        ee.paths().db.clone(),
-        ee.paths().preset("Squig - Restored setup"),
-    ];
+    // EasyEffects counts there how often a preset was used.
+    let expected = &ee.paths().db;
     let changed = compare(&files, &read_files(&ee, &folders));
-    let files_are_same = changed
-        .iter()
-        .all(|path| expected.iter().any(|e| path.starts_with(e)));
+    let files_are_same = changed.iter().all(|path| path.starts_with(expected));
     println!("the presets and rules of the user are the same: {files_are_same}");
     Ok(is_same && is_applied && files_are_same)
 }

@@ -268,6 +268,17 @@ impl EasyEffects {
         connection: &mut Connection,
         backup: &Backup,
     ) -> Result<Vec<Address>, EasyFxError> {
+        let differences = self.restore_effects(connection, backup);
+        // This preset holds no values. Somebody who chose it later would lose all settings.
+        remove(&self.paths.preset(RESTORED));
+        differences
+    }
+
+    fn restore_effects(
+        &self,
+        connection: &mut Connection,
+        backup: &Backup,
+    ) -> Result<Vec<Address>, EasyFxError> {
         let wanted = backup.state()?;
         for (path, contents) in backup.old_files()? {
             let path = self.paths.easyeffects.join(path);

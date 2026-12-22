@@ -290,6 +290,11 @@ fn every_effect_survives() {
     );
     let after = ee.state().unwrap();
     assert_same(&before, &after);
+    // Only the preset of the EQ is left.
+    let presets = fs::read_dir(ee.paths().preset("x").parent().unwrap()).unwrap();
+    let presets: Vec<_> = presets.map(|entry| entry.unwrap().file_name()).collect();
+    println!("presets afterwards: {presets:?}");
+    assert!(!ee.paths().preset("Squig - Restored setup").exists());
 
     // Live preview with changes, then back.
     let mut quiet = eq();

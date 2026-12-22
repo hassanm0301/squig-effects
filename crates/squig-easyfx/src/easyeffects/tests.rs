@@ -117,6 +117,8 @@ fn uses_its_own_preset_when_the_users_has_changed() {
     .unwrap();
     ee.restore(&applied.backup).unwrap();
     assert_eq!(fake.lock().preset, RESTORED);
+    // It has no values and must not be offered in EasyEffects.
+    assert!(!ee.paths().preset(RESTORED).exists());
     let after = snapshot(ee);
     assert_eq!(after.chain, before.chain);
     assert_eq!(after.blocklist, before.blocklist);
