@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Squig Effects
+GenericName=Headphone Equalizer
+Comment=Equalize headphones from squig.link in EasyEffects
+Exec=squig-effects %u
+Icon=io.github.squigeffects
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Audio;Qt;KDE;
+Keywords=squiglink;squig;headphones;earphones;IEM;equalizer;EQ;frequency response;EasyEffects;PipeWire;

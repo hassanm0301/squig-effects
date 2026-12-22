@@ -33,7 +33,14 @@ mod startup {
     use std::pin::Pin;
 
     unsafe extern "C" {
+        fn squig_set_icon();
         fn squig_has_started(engine: *mut QQmlApplicationEngine, page: *const c_char) -> bool;
+    }
+
+    /// Needs a running `QApplication`.
+    pub fn set_icon() {
+        // SAFETY: the function has no other requirements.
+        unsafe { squig_set_icon() }
     }
 
     /// Whether the page was loaded. If not, this tells the user why.
@@ -73,6 +80,7 @@ fn main() -> ExitCode {
             .set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
     }
 
+    startup::set_icon();
     QGuiApplication::set_desktop_file_name(&QString::from("io.github.squigeffects"));
 
     let mut engine = QQmlApplicationEngine::new();

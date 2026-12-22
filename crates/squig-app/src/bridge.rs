@@ -69,6 +69,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "soundPlace"]
         fn sound_place(self: &Backend) -> QString;
+
+        /// The text of the licence.
+        #[qinvokable]
+        fn licence(self: &Backend) -> QString;
     }
 
     impl cxx_qt::Initialize for Backend {}
@@ -203,6 +207,11 @@ impl qobject::Backend {
     fn sound_place(&self) -> QString {
         let session = self.session.as_ref();
         QString::from(session.map(Session::sound).unwrap_or_default().as_str())
+    }
+
+    #[allow(clippy::unused_self)]
+    fn licence(&self) -> QString {
+        QString::from(include_str!("../../../LICENSE"))
     }
 
     /// Hands what changed to the interface.

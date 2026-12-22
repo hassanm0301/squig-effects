@@ -9,6 +9,7 @@ fn main() {
             .qml_file(QmlFile::from("qml/App.qml").singleton(true))
             .qml_files([
                 "qml/Adjustments.qml",
+                "qml/About.qml",
                 "qml/ApplyDialog.qml",
                 "qml/AutoEqDialog.qml",
                 "qml/Band.qml",

@@ -2,4 +2,7 @@
     <qresource prefix="/theme">
         <file alias="Dark.colors">resources/Dark.colors</file>
     </qresource>
+    <qresource prefix="/">
+        <file alias="icon.svg">../../data/io.github.squigeffects.svg</file>
+    </qresource>
 </RCC>

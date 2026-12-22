@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.kirigamiaddons.formcard as FormCard
 import io.github.squigeffects
 
 Kirigami.ApplicationWindow {
@@ -108,30 +107,7 @@ Kirigami.ApplicationWindow {
     Component {
         id: aboutPage
 
-        FormCard.AboutPage {
-            aboutData: ({
-                    "displayName": qsTr("Squig Effects"),
-                    "productName": "",
-                    "componentName": "squig-effects",
-                    "shortDescription": qsTr("Equalize headphones from squig.link in EasyEffects"),
-                    "homepage": "https://github.com/hassanm0301/squig-effects",
-                    "bugAddress": "https://github.com/hassanm0301/squig-effects/issues",
-                    "version": Backend.version,
-                    "otherText": "",
-                    "authors": [],
-                    "credits": [],
-                    "translators": [],
-                    "licenses": [
-                        {
-                            "name": "GPL-3.0-or-later",
-                            "text": "",
-                            "spdx": "GPL-3.0-or-later"
-                        }
-                    ],
-                    "copyrightStatement": "",
-                    "desktopFileName": "io.github.squigeffects"
-                })
-        }
+        About {}
     }
 
     // Copies text without being visible.

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Says what is missing if the window cannot be made. Without this, the app would run on unseen.
-#include <QCoreApplication>
+// Sets the icon of the window, and says what is missing if the window cannot be made. Without this, the app would run on unseen.
+#include <QApplication>
+#include <QIcon>
 #include <QMessageBox>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QTextStream>
 #include <QUrl>
+
+extern "C" void squig_set_icon()
+{
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icon.svg")));
+}
 
 /// Returns whether there is a window. If not, it shows why.
 extern "C" bool squig_has_started(QQmlApplicationEngine *engine, const char *page)
