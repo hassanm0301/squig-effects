@@ -22,7 +22,11 @@ Controls.ItemDelegate {
     down: false
     hoverEnabled: false
     width: Kirigami.Units.gridUnit * 4.4
-    padding: 0
+    // The desktop style leaves more space below the last entry of a list.
+    topPadding: 0
+    bottomPadding: 0
+    leftPadding: 0
+    rightPadding: 0
     onClicked: App.send("selectBand", { "band": index })
     Accessible.name: qsTr("Band %1").arg(index + 1)
 

@@ -40,15 +40,40 @@ Controls.SpinBox {
         const text = Number(value / box.factor).toLocaleString(locale, "f", box.decimals);
         return box.unit === "" ? text : `${text} ${box.unit}`;
     }
+    // The text field of the desktop style takes over the number after every key, so "4.5" would end at "4".
+    contentItem: TextInput {
+        id: field
+
+        text: box.displayText
+        font: box.font
+        color: box.enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+        selectionColor: Kirigami.Theme.highlightColor
+        selectedTextColor: Kirigami.Theme.highlightedTextColor
+        verticalAlignment: TextInput.AlignVCenter
+        readOnly: !box.editable
+        validator: box.validator
+        inputMethodHints: box.inputMethodHints
+        selectByMouse: true
+        clip: true
+        Accessible.name: box.Accessible.name
+        Accessible.role: Accessible.SpinBox
+        // Shows the number again if something else was typed.
+        onEditingFinished: text = Qt.binding(() => box.displayText)
+    }
+    // The usual validator takes whole numbers only.
+    validator: RegularExpressionValidator {
+        regularExpression: /^\s*[-−+]?[\d.,]*\s*[^\d\s]*\s*$/
+    }
     valueFromText: (text, locale) => {
-        const digits = text.replace(box.unit, "").trim();
+        const digits = text.replace("−", "-").match(/[-+]?[\d.,]+/)?.[0] ?? "";
         let number = NaN;
         try {
             number = Number.fromLocaleString(locale, digits);
         } catch (e) {
+            // A decimal point in a language with a decimal comma, or the other way round.
             number = parseFloat(digits.replace(",", "."));
         }
-        return isNaN(number) ? box.value : Math.round(number * box.factor);
+        return isNaN(number) ? box.value : Math.round(Math.max(low, Math.min(high, number)) * box.factor);
     }
 
     Keys.onPressed: event => {

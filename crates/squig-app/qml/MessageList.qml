@@ -29,7 +29,9 @@ Column {
             actions: entry.button ? [button] : []
             onNumberChanged: hide.restart()
             // The button hides the message only for itself. It has to be gone for good.
-            onVisibleChanged: if (!visible) {
+            onVisibleChanged: if (!visible) Qt.callLater(close)
+
+            function close() {
                 App.send("dismiss", { "id": number });
                 visible = true;
             }
