@@ -2,7 +2,7 @@
 # Runs a command next to an isolated EasyEffects.
 # Private home, XDG folders, D-Bus session and PipeWire; no sound hardware.
 # Usage: tools/ee-sandbox.sh COMMAND [ARGS...]
-# The command sees the sandbox through the usual XDG_* variables.
+# The command sees the sandbox through the usual XDG_* variables. EE_SANDBOX_PID is the process of EasyEffects.
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
@@ -17,6 +17,13 @@ if [[ "${EE_SANDBOX_INNER:-}" != 1 ]]; then
   # EasyEffects may still be writing while it shuts down, so retry for a moment.
   cleanup() {
     [[ "$box" == /tmp/squig-ee.* ]] || return 0
+    # The command may have started EasyEffects again.
+    for environment in /proc/[0-9]*/environ; do
+      if grep -qsz "^EE_SANDBOX=$box\$" "$environment" 2>/dev/null; then
+        environment=${environment#/proc/}
+        kill -9 "${environment%/environ}" 2>/dev/null || true
+      fi
+    done
     for _ in {1..25}; do
       rm -rf -- "$box" 2>/dev/null && return 0
       sleep 0.2
@@ -89,6 +96,7 @@ if pw-cli ls Node | grep -q alsa; then
 fi
 
 easyeffects --service-mode --hide-window >"$log/easyeffects.log" 2>&1 &
+export EE_SANDBOX_PID=$!
 for _ in {1..150}; do [[ -S "$XDG_RUNTIME_DIR/EasyEffectsServer" ]] && break; sleep 0.1; done
 if [[ ! -S "$XDG_RUNTIME_DIR/EasyEffectsServer" ]]; then
   echo "EasyEffects did not start:" >&2

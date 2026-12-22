@@ -28,10 +28,7 @@ Driver {
         },
         { "name": "press Equalize", "ready": () => control("Equalize")?.enabled, "run": () => press("Equalize") },
         { "name": "name the EQ", "ready": () => control("Name of the EQ"), "run": () => {
-                click(control("Name of the EQ"));
-                keyClick("a", Qt.ControlModifier);
-                write("First path");
-                keyClick(Qt.Key_Return);
+                fill("Name of the EQ", "First path");
             } },
         {
             "name": "drag the slider of band 3",
@@ -43,18 +40,13 @@ Driver {
                 for (let i = 1; i <= 10; ++i)
                     mouseMove(slider, slider.width / 2, middle - i * 2, 0, Qt.LeftButton);
                 mouseRelease(slider, slider.width / 2, middle - 20);
-                if (App.equalizer.bands[2].gain <= 0)
-                    throw new Error("the slider did not move");
+                expect(band(3).gain > 0, "the slider did not move");
             }
         },
         { "name": "open the settings of band 8", "run": () => press("Settings of band 8") },
         { "name": "make it −4.5 dB", "ready": () => control("Gain"), "run": () => {
-                click(control("Gain"));
-                keyClick("a", Qt.ControlModifier);
-                write("-4.5");
-                keyClick(Qt.Key_Return);
-                if (App.equalizer.bands[7].gain !== -4.5)
-                    throw new Error(`the gain is ${App.equalizer.bands[7].gain}`);
+                fill("Gain", "-4.5");
+                expect(band(8).gain === -4.5, `the gain is ${band(8).gain}`);
             } },
         { "name": "close the settings", "run": () => keyClick(Qt.Key_Escape) },
         { "name": "save", "ready": () => !control("Gain"), "run": () => press("Save") },

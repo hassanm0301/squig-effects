@@ -65,6 +65,24 @@ TestCase {
         mouseClick(item, item.width / 2, item.height / 2);
     }
 
+    function expect(condition: bool, text: string) {
+        if (!condition)
+            throw new Error(text);
+    }
+
+    function band(number: int): var {
+        return App.equalizer.bands[number - 1];
+    }
+
+    /// Replaces what is in a box or text field.
+    function fill(text: string, content: string, from: var) {
+        const box = control(text, from);
+        click(box);
+        keyClick("a", Qt.ControlModifier);
+        write(content);
+        keyClick(Qt.Key_Return);
+    }
+
     function press(text: string, from: var) {
         const found = control(text, from);
         if (!found)
