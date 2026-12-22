@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: **3**. The specification is in [PLAN.md](PLAN.md).
+Current phase: **4**. The specification is in [PLAN.md](PLAN.md).
 
 ## Phase 1: foundation and core maths — done
 
@@ -39,3 +39,28 @@ Notes:
   first survey showed 113 missing targets. Section 2.2 is corrected.
 - A 403 is reported even when an older copy is in the cache. A 404 is remembered for a day.
 - `squig-library` already has the atomic file writes, because the cache uses them.
+
+## Phase 3: EasyEffects — done
+
+Exit check, 2026-12-22, EasyEffects 8.3.3 in the sandbox
+(`tools/ee-sandbox.sh cargo test -p squig-easyfx --test sandbox -- --ignored --test-threads=1 --nocapture`):
+
+| Check | Result |
+| --- | --- |
+| Every effect at once (35 instances, 2,524 settings, 2,102 set to unusual values): read, apply, read back, restore | pass, no differences. Applying takes 0.07 s, restoring 0.4 s |
+| Live preview with 30 changes, then off | pass, no differences |
+| EasyEffects killed 0, 3, 8, 15, 30 and 100 ms after the backup, restarted, restored | pass, no differences |
+| Full disk (80, 120 and 160 kB, and 8 MB as a counter-check) | pass: an error, nothing changed, no unfinished backup left |
+| Read-only preset folder | pass: an error, nothing changed |
+| Missing socket | pass: reported as not running |
+
+Notes:
+
+- **Three facts in the specification were wrong or missing**, and sections 4.1, 4.4 and 4.5 are corrected. Removed effects
+  still answer on the socket, so the list of active effects must come from disk. The bands of the mid/side equalizer are
+  not reachable over the socket, and the first design would have lost them. Loading a preset ends a global bypass.
+- Restoring removes an autoload rule that the app created, unless it was changed since. Otherwise the EQ would come
+  back as soon as the sound device changes. The preset itself stays.
+- The unit tests use a stand-in for EasyEffects (`crates/squig-easyfx/src/fake.rs`), which also serves the tests of other
+  crates.
+- The sandbox script now passes the location of the Rust tools on, so `cargo` works inside it.

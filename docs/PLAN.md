@@ -190,7 +190,12 @@ All of this belongs to one crate, `squig-easyfx`.
 - Non-ASCII preset names work. A name is 1–100 **bytes** with no newline or `/`.
 - A preset without `blocklist` fails to load, after the plugin order has already changed.
 - With its window closed, EasyEffects does **not** write its state to disk until it quits. With the window open it saves
-  every 30 s and when the window closes. `show_window` followed by `hide_window` forces a save.
+  every 30 s and when the window closes. `show_window` and `hide_window` in one write force a save in about 50 ms, too
+  fast for the window to appear. Files whose values have not changed are not written.
+- Effects that were removed from the chain still answer until EasyEffects quits, so asking for each effect does not
+  show which ones are active.
+- The bands of the mid/side equalizer cannot be read or set over the socket. A preset can set them.
+- Loading a preset that changes the chain switches the global bypass off.
 - Version: `easyeffects --version` prints `easyeffects 8.3.3`.
 
 ### 4.2 Preset written by the app
@@ -236,25 +241,27 @@ All of this belongs to one crate, `squig-easyfx`.
 ### 4.4 Backup
 
 EasyEffects offers no way to save a preset or list the chain, so the app rebuilds the state itself. This design was
-tested on 32 plugin instances with 1,910 changed settings. **[verified]**
+tested on 35 plugin instances with 2,102 changed settings. **[verified]**
 
 - **Values** are read live with `get_property` for every property of every active plugin. The names come from a table
   generated from EasyEffects' `kcfg` files (GPL-3.0-or-later) and stored in the crate. Properties that answer
   `error_property_not_found` are skipped.
-- **Which plugins are active**: probe each known plugin name with instance numbers 0–9.
-  `error_plugin_not_found` means absent.
-- **Order**: `plugins` in `[StreamOutputs]` of `easyeffectsrc`, used if it names exactly the active plugins. Otherwise
-  `plugins_order` from the last loaded preset file, under the same condition. Otherwise send `hide_window` and check
-  again (if that fixed it, the window was open, so send `show_window`). Otherwise send `show_window`, wait 1.5 s, send
-  `hide_window`, wait 1 s and check again. If it still differs, stop with an error.
-- **Blocklist**: from the same source as the order. Commas inside KConfig list items are escaped as `\\,`.
+- **Order and blocklist**: force a save, then read `plugins` and `blocklist` in `[StreamOutputs]` of `easyeffectsrc`.
+  Commas inside KConfig list items are escaped as `\\,`. `lastLoadedOutputPreset` in `[Presets]` must be the live one.
+- **Forcing a save** must not close a window that is open. Change the output gain of any effect by less than 0.000001 dB, so
+  that there is something to save, and send `hide_window`. If a file changed, the window was open: send `show_window`.
+  Otherwise send `show_window` and `hide_window` in one write. Then put the gain back. If no file changed, stop with
+  an error.
+- **Mid/side equalizer bands** are read from `equalizerrc` after the save.
+- **Global bypass** is part of the state.
 - An active plugin that the table does not know stops the backup with an error naming it.
 
 A backup is a folder, `$XDG_DATA_HOME/squig-effects/backups/{YYYY-MM-DDTHH-MM-SS-mmm}/`:
 
 ```
-manifest.json      app, format version, time, reason (apply, preview, restore, autoload),
-                   EasyEffects version, last preset name, chain, blocklist, list of files
+manifest.json      app, format version, time, reason (apply, preview, restore),
+                   EasyEffects version, last preset name, bypass, chain, blocklist,
+                   files that are replaced, files that are created with their SHA-256
 state.json         every property value, by plugin and channel
 overwritten/       copies of any preset or autoload file about to be replaced
 db/                copy of easyeffects/db, only as a last resort for manual recovery
@@ -265,13 +272,16 @@ Folder permissions 0700. Backups are never removed automatically.
 ### 4.5 Restore
 
 1. Back up the current state first, so a restore can be undone.
-2. Put back files from `overwritten/`.
-3. Load a skeleton: if the last preset file still has the same chain, load it. Otherwise write and load
+2. Put back files from `overwritten/`. Remove an autoload rule that the app created if it has not been changed since. The
+   preset of the EQ stays.
+3. Load a skeleton: if the last preset file still has the same chain and blocklist, load it. Otherwise write and load
    `Squig - Restored setup`, holding the chain, the blocklist and, for each plugin, empty objects. Equalizers need
-   `left` and `right` with `band0`–`band31`. The mid/side equalizer and plugins with bands need `band0`–`band31` too.
+   `left` and `right` with `band0`–`band31`. Plugins with bands need `band0`–`band31` too. The mid/side equalizer needs its
+   real bands, so with one in the chain the own skeleton is always used.
 4. Read all properties and send `set_property` for those that differ, up to 60 lines per write. Send `numBands` before
    the bands.
-5. Read back and compare. Ignore bands at or above `numBands`, which EasyEffects switches off itself. Report other
+5. Put back the global bypass.
+6. Read back and compare. Ignore bands at or above `numBands`, which EasyEffects switches off itself. Report other
    differences.
 
 Empty string values cannot be sent. Skeleton defaults cover them.
