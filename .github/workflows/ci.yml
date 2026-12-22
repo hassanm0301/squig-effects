@@ -20,7 +20,8 @@ jobs:
       - name: Install packages
         run: |
           pacman -Syu --noconfirm --needed git base-devel rust cargo-deny pkgconf alsa-lib \
-            qt6-base qt6-declarative qt6-svg kirigami kirigami-addons
+            qt6-base qt6-declarative qt6-svg kirigami kirigami-addons \
+            qqc2-desktop-style breeze-icons noto-fonts
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
@@ -35,3 +36,5 @@ jobs:
       - run: cargo deny check licenses
       - run: cargo build -p squig-app --locked
       - run: tools/qmllint.sh
+      - run: tools/checks/interface.sh
+      - run: tools/checks/interface.sh 800x560

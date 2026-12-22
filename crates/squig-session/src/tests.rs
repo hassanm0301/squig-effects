@@ -418,13 +418,18 @@ fn applies_and_undoes() {
         "Mine"
     );
 
-    let message = bench.view(Section::Status)["messages"][0]["id"].clone();
+    // Without PipeWire's tools there is another message before this one.
+    let shown = bench.messages();
+    let index = shown.iter().position(|m| m == crate::text::APPLIED);
+    let message = bench.view(Section::Status)["messages"][index.unwrap()]["id"].clone();
     bench.send(json!({"action": "messageButton", "id": message}));
     assert_eq!(bench.view(Section::Status)["effects"]["preset"], "Mine");
     assert!(bench.messages().contains(&crate::text::RESTORED.to_owned()));
     bench.send(json!({"action": "clearBackups"}));
     assert_eq!(bench.view(Section::Preferences)["backups"], json!([]));
-    assert_eq!(bench.messages(), [crate::text::BACKUPS_CLEARED]);
+    let shown = bench.messages();
+    assert_eq!(shown.last().unwrap(), crate::text::BACKUPS_CLEARED);
+    assert!(!shown.contains(&crate::text::RESTORED.to_owned()));
 }
 
 #[test]
