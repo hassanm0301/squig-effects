@@ -29,7 +29,7 @@ same graph as on the website, build an equalizer on that graph, and apply it to
 - EasyEffects 8.2.8 or later from the packages of your distribution. The Flatpak version cannot be controlled from outside,
   so it is not supported.
 - Qt 6.11 or later, Kirigami 6.29 or later, Kirigami Add-ons 1.13 or later.
-- Rust 1.91 or later, and a C++ compiler.
+- Rust 1.97 or later, and a C++ compiler.
 
 | Distribution | Version |
 | --- | --- |
