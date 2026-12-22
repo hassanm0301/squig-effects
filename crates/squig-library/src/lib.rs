@@ -2,3 +2,5 @@
 //! Saved EQs, settings and safe file writes.
 
 pub mod files;
+pub mod folders;
+pub mod names;
