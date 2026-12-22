@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: **5**. The specification is in [PLAN.md](PLAN.md).
+Current phase: **6**. The specification is in [PLAN.md](PLAN.md).
 
 ## Phase 1: foundation and core maths — done
 
@@ -85,3 +85,28 @@ Notes:
   EQs, *Equalize* opens the newest one.
 - Bands with a gain of 0 are not sent to EasyEffects.
 - The list on the left can be hidden with a button next to *Effects* or with F9.
+
+## Phase 5: EQ parity — done
+
+Exit check, 2026-12-22, EasyEffects 8.3.3 in the sandbox:
+
+| Check | Result |
+| --- | --- |
+| AutoEQ finds the website's filters (`cargo test -p squig-core --test golden`) | pass: identical on 10 of 10 fixtures |
+| Kill the app during a live preview, start it again, accept the restore (`tools/checks/crash.sh app`) | pass: 47 settings identical |
+| The same, with EasyEffects closed before the next start (`crash.sh quit`) | pass: 47 settings identical |
+| The same, with both killed at once as in a power cut (`crash.sh power`) | pass: 47 settings identical |
+| Points, keys, undo, AutoEQ, files, preview and library with mouse and keyboard (`tools/checks/interface.sh`) | pass at 1200x800 and 800x560 |
+| First complete path of phase 4 again | pass |
+
+Notes:
+
+- After a power cut EasyEffects itself has saved an output gain of 0.49999917 instead of 0.5 dB. The comparison in
+  `tools/checks/same.py` therefore allows a difference of 0.00001.
+- Keys on a point of the graph: arrows move it, with Shift in fine steps, Ctrl+Left and Ctrl+Right go to the next band,
+  Page Up and Page Down change the quality, Delete removes it. Ctrl+P switches the live preview.
+- An EQ from the library opens even if its repo cannot be reached. The page then says so, and the bands can still be
+  edited and applied.
+- `--sample --easyeffects` uses made-up data with the real folders and EasyEffects. **It is only for the sandbox.**
+- 50 moves of a point take 53 ms in a debug build.
+- CI has no PipeWire tools, which showed that a test took the wrong message. The app handles the missing list of devices.
