@@ -33,6 +33,8 @@ pub enum Section {
     Library,
     Apply,
     Preferences,
+    /// The sound that plays or can be played.
+    Sound,
 }
 
 #[derive(Default)]
@@ -105,6 +107,7 @@ impl Session {
         }
         views.set(Section::Apply, &json!(self.apply));
         views.set(Section::Preferences, &self.preferences_view());
+        views.set(Section::Sound, &self.listening.view());
         self.views = views;
     }
 

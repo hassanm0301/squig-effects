@@ -12,6 +12,7 @@ mod effects;
 mod equalize;
 mod graph;
 mod image;
+mod listening;
 mod output;
 mod own;
 mod preview;

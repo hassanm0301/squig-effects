@@ -48,6 +48,7 @@ pub mod qobject {
         #[qproperty(QString, library, READ, NOTIFY)]
         #[qproperty(QString, apply, READ, NOTIFY)]
         #[qproperty(QString, preferences, READ, NOTIFY)]
+        #[qproperty(QString, sound, READ, NOTIFY)]
         /// Size of the window when it was closed last, as JSON.
         #[qproperty(QString, window, READ, CONSTANT)]
         type Backend = super::BackendRust;
@@ -63,6 +64,11 @@ pub mod qobject {
         /// What the graph shows at a point, as JSON. Empty outside of the graph.
         #[qinvokable]
         fn readout(self: &Backend, x: f64, y: f64) -> QString;
+
+        /// Where the sound that plays is now, as JSON. Empty if nothing plays.
+        #[qinvokable]
+        #[cxx_name = "soundPlace"]
+        fn sound_place(self: &Backend) -> QString;
     }
 
     impl cxx_qt::Initialize for Backend {}
@@ -89,6 +95,7 @@ pub struct BackendRust {
     library: QString,
     apply: QString,
     preferences: QString,
+    sound: QString,
 
     session: Option<Session>,
     /// Folder for sample data. Removed at the end.
@@ -109,6 +116,7 @@ impl cxx_qt::Initialize for qobject::Backend {
                 // Made-up EQs have no place in the user's trash.
                 trash: |path| std::fs::remove_file(path),
                 render: write_png,
+                speaker: squig_audio::pretend,
             },
             None => {
                 let folders = Folders::from_env();
@@ -125,6 +133,11 @@ impl cxx_qt::Initialize for qobject::Backend {
                         .or_else(|| options.sample.then(|| sample::LINK.to_owned())),
                     trash: |path| trash::delete(path).map_err(std::io::Error::other),
                     render: write_png,
+                    speaker: if options.sample {
+                        squig_audio::pretend
+                    } else {
+                        squig_audio::play
+                    },
                 }
             }
         };
@@ -187,6 +200,11 @@ impl qobject::Backend {
         )
     }
 
+    fn sound_place(&self) -> QString {
+        let session = self.session.as_ref();
+        QString::from(session.map(Session::sound).unwrap_or_default().as_str())
+    }
+
     /// Hands what changed to the interface.
     fn publish(mut self: Pin<&mut Self>) {
         let session = &mut self.as_mut().rust_mut().session;
@@ -238,6 +256,10 @@ impl qobject::Backend {
                 Section::Preferences => {
                     rust.preferences = text;
                     self.as_mut().preferences_changed();
+                }
+                Section::Sound => {
+                    rust.sound = text;
+                    self.as_mut().sound_changed();
                 }
             }
         }

@@ -6,11 +6,13 @@ use crate::editor::Editor;
 use crate::effects::Effects;
 use crate::graph::{Graph, Item, Key, Kind, Load, Look, readout};
 use crate::image::Render;
+use crate::listening::Listening;
 use crate::output::{ApplyDialog, BackupRow, Preferences};
 use crate::shelf::Shelf;
 use crate::text::{self, Text};
 use crate::view::{Section, Views};
 use serde::Serialize;
+use squig_audio::Speaker;
 use squig_core::Normalization;
 use squig_core::customize::Values;
 use squig_easyfx::EasyEffects;
@@ -48,6 +50,7 @@ pub struct Setup {
     /// Moves a file to the trash.
     pub trash: Trash,
     pub render: Render,
+    pub speaker: Speaker,
 }
 
 pub type Trash = fn(&Path) -> io::Result<()>;
@@ -117,6 +120,8 @@ pub struct Session {
     pub(crate) views: Views,
     pub(crate) trash: Trash,
     pub(crate) render: Render,
+    pub(crate) speaker: Speaker,
+    pub(crate) listening: Listening,
 }
 
 impl Session {
@@ -152,6 +157,8 @@ impl Session {
             shelf: Shelf::default(),
             trash: setup.trash,
             render: setup.render,
+            speaker: setup.speaker,
+            listening: Listening::default(),
             effects: Effects::new(setup.easyeffects),
             interrupted: None,
             apply: None,
@@ -526,6 +533,13 @@ impl Session {
             Action::InterruptedPreview { restore } => self.end_interrupted(restore),
             Action::Apply { name, device } => self.apply(&name, device),
             Action::Restore { backup } => self.restore(&backup),
+
+            Action::PlaySound
+            | Action::StopSound
+            | Action::Sound { .. }
+            | Action::SoundLevel { .. }
+            | Action::Tone { .. }
+            | Action::SeekSound { .. } => self.listen(action),
 
             Action::OpenPreferences => self.read_preferences(),
             Action::ClearBackups => self.clear_backups(),

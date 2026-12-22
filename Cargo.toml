@@ -11,6 +11,7 @@ repository = "https://github.com/hassanm0301/squig-effects"
 publish = false
 
 [workspace.dependencies]
+squig-audio = { path = "crates/squig-audio" }
 squig-core = { path = "crates/squig-core" }
 squig-repo = { path = "crates/squig-repo" }
 squig-easyfx = { path = "crates/squig-easyfx" }
@@ -38,6 +39,10 @@ opt-level = 2
 
 # The filter search is far too slow without optimisation, even for tests.
 [profile.dev.package.squig-core]
+opt-level = 2
+
+# The same goes for sound that is made while it is heard.
+[profile.dev.package.squig-audio]
 opt-level = 2
 
 [profile.release]

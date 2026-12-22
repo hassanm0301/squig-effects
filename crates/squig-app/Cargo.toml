@@ -13,6 +13,7 @@ name = "squig-effects"
 path = "src/main.rs"
 
 [dependencies]
+squig-audio.workspace = true
 squig-easyfx.workspace = true
 squig-library.workspace = true
 squig-repo.workspace = true

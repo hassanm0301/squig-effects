@@ -37,6 +37,31 @@ Kirigami.AbstractApplicationHeader {
         id: ownFiles
     }
 
+    Kirigami.Action {
+        id: stopSound
+
+        icon.name: "media-playback-stop-symbolic"
+        text: qsTr("Stop Sound")
+        visible: App.sound.playing
+        onTriggered: App.send("stopSound")
+    }
+    Kirigami.Action {
+        id: addFile
+
+        icon.name: "document-open-symbolic"
+        text: qsTr("Add Measurement File")
+        enabled: App.repo.name !== null && !App.repo.loading
+
+        Kirigami.Action {
+            text: qsTr("Headphone or Earphone…")
+            onTriggered: ownFiles.start(false)
+        }
+        Kirigami.Action {
+            text: qsTr("Target…")
+            onTriggered: ownFiles.start(true)
+        }
+    }
+
     contentItem: RowLayout {
         spacing: Kirigami.Units.smallSpacing
 
@@ -58,24 +83,7 @@ Kirigami.AbstractApplicationHeader {
             Layout.horizontalStretchFactor: 3
             Layout.preferredWidth: maximumContentWidth
             alignment: Qt.AlignRight
-            actions: [browseActions, equalizerActions, []][footer.shown]
-
-            readonly property list<Kirigami.Action> browseActions: [
-                Kirigami.Action {
-                    icon.name: "document-open-symbolic"
-                    text: qsTr("Add Measurement File")
-                    enabled: App.repo.name !== null && !App.repo.loading
-
-                    Kirigami.Action {
-                        text: qsTr("Headphone or Earphone…")
-                        onTriggered: ownFiles.start(false)
-                    }
-                    Kirigami.Action {
-                        text: qsTr("Target…")
-                        onTriggered: ownFiles.start(true)
-                    }
-                }
-            ]
+            actions: [[stopSound, addFile], equalizerActions, [stopSound]][footer.shown]
 
             readonly property list<Kirigami.Action> equalizerActions: [
                 Kirigami.Action {
@@ -102,6 +110,20 @@ Kirigami.AbstractApplicationHeader {
                     onTriggered: {
                         App.send("preview", { "on": !App.status.previewing });
                         checked = Qt.binding(() => App.status.previewing || App.status.busy === "preview");
+                    }
+                },
+                Kirigami.Action {
+                    icon.name: "audio-headphones-symbolic"
+                    text: qsTr("Listen")
+                    tooltip: qsTr("Play a tone, noise or a file")
+                    checkable: true
+                    checked: App.listening
+                    enabled: App.equalizer.open
+                    onTriggered: {
+                        App.listening = !App.listening;
+                        if (!App.listening)
+                            App.send("stopSound");
+                        checked = Qt.binding(() => App.listening);
                     }
                 },
                 Kirigami.Action {

@@ -3,6 +3,7 @@
 //! the arguments in place of `%1`, `%2` and so on.
 
 use serde::Serialize;
+use squig_audio::AudioError;
 use squig_easyfx::EasyFxError;
 use squig_library::LibraryError;
 use squig_repo::RepoError;
@@ -119,6 +120,10 @@ texts! {
     SETTINGS_NOT_SAVED = "The settings cannot be saved: %1";
     CACHE_CLEARED = "All downloaded data is deleted.";
 
+    SOUND_NO_SERVER = "The sound system cannot be reached. Check that PipeWire and pipewire-pulse are running.";
+    SOUND_STOPPED = "The sound has stopped because the sound system does not answer.";
+    SOUND_UNSUPPORTED = "%1 cannot be played. Choose a FLAC, MP3, Ogg Vorbis, WAV or AIFF file.";
+
     UNDO = "Undo";
     RESTORE = "Restore";
     TRY_AGAIN = "Try Again";
@@ -168,6 +173,21 @@ impl From<&EasyFxError> for Text {
                 Self::with(FILE_ERROR, &[&path.display().to_string(), reason])
             }
             EasyFxError::Devices(_) => FX_DEVICES.into(),
+        }
+    }
+}
+
+impl From<&AudioError> for Text {
+    fn from(error: &AudioError) -> Self {
+        match error {
+            AudioError::NoServer(_) => SOUND_NO_SERVER.into(),
+            AudioError::Stopped(_) => SOUND_STOPPED.into(),
+            AudioError::File { path, reason } => {
+                Self::with(FILE_ERROR, &[&path.display().to_string(), reason])
+            }
+            AudioError::Unsupported(path) => {
+                Self::with(SOUND_UNSUPPORTED, &[&path.display().to_string()])
+            }
         }
     }
 }

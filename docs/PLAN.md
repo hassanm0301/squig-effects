@@ -483,8 +483,10 @@ tools/golden/              Node scripts that generate golden data
 ```
 
 Dependencies: `cxx-qt`, `cxx-qt-lib` (feature `qt_full`), `cxx-qt-lib-extras` (for `QApplication`), `cxx-qt-build`, `serde`,
-`serde_json`, `toml`, `ureq` (rustls), `url`, `percent-encoding`, `oxc_parser`, `sha2`, `thiserror`, `tracing`, `cpal`,
-`symphonia`, `trash`, `time`. Dev: `proptest`, `insta`, `tempfile`. Use current versions and commit `Cargo.lock`.
+`serde_json`, `toml`, `ureq` (rustls), `url`, `percent-encoding`, `oxc_parser`, `sha2`, `thiserror`, `tracing`,
+`pulseaudio`, `symphonia`, `trash`, `time`. Dev: `proptest`, `insta`, `tempfile`. Use current versions and commit `Cargo.lock`.
+`pulseaudio` speaks PipeWire's PulseAudio protocol in plain Rust. EasyEffects needs `pipewire-pulse` anyway, so test
+sounds need no other package.
 
 - Blocking work runs on worker threads. Results return to Qt with cxx-qt's `CxxQtThread::queue`. Stale results are
   dropped by request number.

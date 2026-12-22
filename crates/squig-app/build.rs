@@ -29,6 +29,7 @@ fn main() {
                 "qml/LibraryPage.qml",
                 "qml/LibrarySidebar.qml",
                 "qml/LinkDialog.qml",
+                "qml/Listen.qml",
                 "qml/Main.qml",
                 "qml/MessageList.qml",
                 "qml/NumberBox.qml",

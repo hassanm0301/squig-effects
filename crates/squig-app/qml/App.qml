@@ -19,7 +19,12 @@ QtObject {
     readonly property var apply: JSON.parse(Backend.apply)
     readonly property var preferences: JSON.parse(Backend.preferences)
 
+    readonly property var sound: JSON.parse(Backend.sound)
+
     readonly property bool running: status.effects.state === "running"
+
+    /// Whether the *Listen* panel is open.
+    property bool listening: false
 
     /// Number of the current drag. All changes of one drag are undone together.
     property int gesture: 0

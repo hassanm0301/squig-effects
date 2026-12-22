@@ -3,7 +3,7 @@
 
 use crate::editor::BandChange;
 use crate::graph::{Key, Sample, Side};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use squig_core::plot::{Scale, Zoom};
 use squig_library::WindowSettings;
 use std::collections::BTreeMap;
@@ -368,6 +368,36 @@ pub enum Action {
         backup: String,
     },
 
+    // Listening
+    PlaySound,
+    StopSound,
+    /// Chooses what is played.
+    Sound {
+        kind: SoundKind,
+        #[serde(default)]
+        file: Option<String>,
+    },
+    /// The volume goes from 0 to 1. The balance is in dB, positive for the right side.
+    SoundLevel {
+        #[serde(default)]
+        volume: Option<f64>,
+        #[serde(default)]
+        balance: Option<f64>,
+    },
+    Tone {
+        #[serde(default)]
+        frequency: Option<f64>,
+        #[serde(default)]
+        from: Option<f64>,
+        #[serde(default)]
+        to: Option<f64>,
+        #[serde(default)]
+        sweep: Option<bool>,
+    },
+    SeekSound {
+        seconds: f64,
+    },
+
     // Preferences
     OpenPreferences,
     ClearBackups,
@@ -381,6 +411,14 @@ pub enum Action {
     AutoEqLimits {
         limits: squig_core::autoeq::Options,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SoundKind {
+    Tone,
+    Noise,
+    File,
 }
 
 #[cfg(test)]

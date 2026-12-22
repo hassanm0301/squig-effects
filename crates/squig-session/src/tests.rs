@@ -42,6 +42,7 @@ impl Bench {
             folders,
             link: link.map(str::to_owned),
             trash: |path| std::fs::remove_file(path),
+            speaker: squig_audio::pretend,
             render: |svg, path| std::fs::write(path, format!("PNG {}", svg.len())),
         };
         let session = Session::new(setup, move |event| {
@@ -1156,4 +1157,155 @@ fn keeps_the_targets_of_the_repo_apart_from_files() {
     bench.send(json!({"action": "addFiles", "files": [file], "target": true}));
     assert_eq!(bench.messages(), [crate::text::TARGET_EXISTS]);
     assert_eq!(bench.rows().len(), 2);
+}
+
+impl Bench {
+    fn sound(&self) -> &Value {
+        self.view(Section::Sound)
+    }
+
+    /// Waits until the sound is over.
+    fn listen_to_the_end(&mut self) {
+        while self.sound()["playing"] == true {
+            let event = self.events.recv_timeout(Duration::from_secs(10)).unwrap();
+            self.session.receive(event);
+            self.settle();
+        }
+    }
+}
+
+/// Half a second of silence.
+fn write_sound(path: &std::path::Path) {
+    let (rate, frames) = (8000_u32, 4000_u32);
+    let mut wav = Vec::new();
+    wav.extend(b"RIFF");
+    wav.extend((36 + frames * 2).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    wav.extend(rate.to_le_bytes());
+    wav.extend((rate * 2).to_le_bytes());
+    wav.extend(b"\x02\0\x10\0data");
+    wav.extend((frames * 2).to_le_bytes());
+    wav.resize(wav.len() + frames as usize * 2, 0);
+    std::fs::write(path, wav).unwrap();
+}
+
+#[test]
+fn plays_a_tone_and_noise() {
+    let mut bench = Bench::new();
+    assert_eq!(bench.sound()["playing"], false);
+    assert_eq!(bench.session.sound(), "");
+
+    bench.send(json!({"action": "playSound"}));
+    assert_eq!(bench.sound()["playing"], true);
+    let place: Value = serde_json::from_str(&bench.session.sound()).unwrap();
+    assert_eq!(place["frequency"], 1000.0);
+
+    // Another sound takes over.
+    bench.send(json!({"action": "sound", "kind": "noise"}));
+    assert_eq!(bench.sound()["playing"], true);
+    bench.send(json!({"action": "stopSound"}));
+    assert_eq!(bench.sound()["playing"], false);
+
+    // It starts only when asked to.
+    bench.send(json!({"action": "sound", "kind": "tone"}));
+    assert_eq!(bench.sound()["playing"], false);
+    assert!(bench.messages().is_empty());
+}
+
+#[test]
+fn keeps_the_tone_in_its_range() {
+    let mut bench = Bench::new();
+    let mut tone = |action: Value| {
+        bench.send(action);
+        let sound = bench.sound();
+        ["from", "frequency", "to"].map(|key| sound[key].as_f64().unwrap())
+    };
+    assert_eq!(
+        tone(json!({"action": "tone", "from": 2000})),
+        [2000.0, 2000.0, 20000.0]
+    );
+    assert_eq!(
+        tone(json!({"action": "tone", "frequency": 50})),
+        [2000.0, 2000.0, 20000.0]
+    );
+    // One end takes the other along.
+    assert_eq!(
+        tone(json!({"action": "tone", "to": 500})),
+        [500.0, 500.0, 500.0]
+    );
+    assert_eq!(
+        tone(json!({"action": "tone", "from": 1, "to": 99000})),
+        [20.0, 500.0, 20000.0]
+    );
+
+    // A tone that is chosen by hand ends the sweep.
+    bench.send(json!({"action": "tone", "sweep": true}));
+    assert_eq!(bench.sound()["sweep"], true);
+    bench.send(json!({"action": "tone", "frequency": 440}));
+    assert_eq!(bench.sound()["sweep"], false);
+    assert_eq!(bench.sound()["frequency"], 440.0);
+}
+
+#[test]
+fn a_sweep_stops_where_it_is() {
+    let mut bench = Bench::new();
+    bench.send(json!({"action": "tone", "sweep": true}));
+    bench.send(json!({"action": "playSound"}));
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while bench.session.sound().contains("\"frequency\":1000.0") {
+        assert!(std::time::Instant::now() < deadline, "the tone stays");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    bench.send(json!({"action": "tone", "sweep": false}));
+    assert!(bench.sound()["frequency"].as_f64().unwrap() > 1000.0);
+}
+
+#[test]
+fn limits_volume_and_balance() {
+    let mut bench = Bench::new();
+    // Quiet at first.
+    assert_eq!(bench.sound()["volume"], 0.125);
+    bench.send(json!({"action": "soundLevel", "volume": 7, "balance": -40}));
+    assert_eq!(bench.sound()["volume"], 1.0);
+    assert_eq!(bench.sound()["balance"], -10.0);
+    bench.send(json!({"action": "soundLevel", "balance": 1.5}));
+    assert_eq!(bench.sound()["volume"], 1.0);
+    assert_eq!(bench.sound()["balance"], 1.5);
+}
+
+#[test]
+fn plays_a_file() {
+    let mut bench = Bench::new();
+    bench.send(json!({"action": "sound", "kind": "file"}));
+    assert_eq!(bench.sound()["ready"], false);
+    bench.send(json!({"action": "playSound"}));
+    assert_eq!(bench.sound()["playing"], false);
+
+    let file = bench.dir.path().join("My song.wav");
+    write_sound(&file);
+    let address = format!("file://{}", file.display()).replace(' ', "%20");
+    bench.send(json!({"action": "sound", "kind": "file", "file": address}));
+    assert_eq!(bench.sound()["file"], "My song.wav");
+    bench.send(json!({"action": "playSound"}));
+    assert_eq!(bench.sound()["playing"], true);
+    bench.listen_to_the_end();
+    assert!(bench.messages().is_empty());
+}
+
+#[test]
+fn explains_files_that_do_not_play() {
+    let mut bench = Bench::new();
+    let missing = bench.dir.path().join("gone.flac");
+    let text = bench.dir.path().join("notes.mp3");
+    std::fs::write(&text, "not a sound").unwrap();
+    for (file, reason) in [
+        (missing, "No such file or directory"),
+        (text, "%1 cannot be played. Choose a FLAC, MP3"),
+    ] {
+        bench.send(json!({"action": "sound", "kind": "file", "file": file}));
+        bench.send(json!({"action": "playSound"}));
+        bench.listen_to_the_end();
+        let messages = bench.view(Section::Status)["messages"].to_string();
+        assert!(messages.contains(reason), "{messages}");
+    }
 }

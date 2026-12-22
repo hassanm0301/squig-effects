@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+squig-audio.workspace = true
 squig-core.workspace = true
 squig-easyfx.workspace = true
 squig-library.workspace = true
