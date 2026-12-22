@@ -16,7 +16,7 @@ const messages = [
     QT_TRANSLATE_NOOP("Messages", "Not in this repo: %1"),
     QT_TRANSLATE_NOOP("Messages", "EasyEffects is not installed. Install it from your distribution's packages."),
     QT_TRANSLATE_NOOP("Messages", "Only the Flatpak version of EasyEffects is installed. Squig Effects needs your distribution's package."),
-    QT_TRANSLATE_NOOP("Messages", "EasyEffects %1 is too old. Squig Effects needs version 8.2.9 or later."),
+    QT_TRANSLATE_NOOP("Messages", "EasyEffects %1 is too old. Squig Effects needs version 8.2.8 or later."),
     QT_TRANSLATE_NOOP("Messages", "EasyEffects is not running. Start it and try again."),
     QT_TRANSLATE_NOOP("Messages", "EasyEffects stopped. Start it and try again."),
     QT_TRANSLATE_NOOP("Messages", "EasyEffects does not answer. Restart it and try again."),

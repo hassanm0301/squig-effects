@@ -71,7 +71,7 @@ texts! {
 
     FX_NOT_INSTALLED = "EasyEffects is not installed. Install it from your distribution's packages.";
     FX_FLATPAK = "Only the Flatpak version of EasyEffects is installed. Squig Effects needs your distribution's package.";
-    FX_TOO_OLD = "EasyEffects %1 is too old. Squig Effects needs version 8.2.9 or later.";
+    FX_TOO_OLD = "EasyEffects %1 is too old. Squig Effects needs version 8.2.8 or later.";
     FX_NOT_RUNNING = "EasyEffects is not running. Start it and try again.";
     FX_STOPPED = "EasyEffects stopped. Start it and try again.";
     FX_NO_ANSWER = "EasyEffects does not answer. Restart it and try again.";

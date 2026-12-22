@@ -75,8 +75,25 @@ fn unusual(property: &[&str], n: usize) -> String {
     }
 }
 
-/// Every effect at once, two of some, each with unusual settings.
-fn load_everything(folders: &Folders) -> usize {
+fn version(ee: &EasyEffects) -> String {
+    match ee.status() {
+        Ok(Status::Running { version, .. }) => version,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Whether an effect exists in a version, written like `8.3.3`.
+fn exists(effect: &str, version: &str) -> bool {
+    let parts: Vec<u32> = version.split('.').map_while(|p| p.parse().ok()).collect();
+    match effect.split('#').next().unwrap() {
+        "midside_equalizer" => parts >= vec![8, 2, 9],
+        "harmonizer" => parts >= vec![8, 3, 1],
+        _ => true,
+    }
+}
+
+/// Every effect at once, two of some, each with unusual settings. Returns the number of effects and of settings.
+fn load_everything(folders: &Folders, version: &str) -> (usize, usize) {
     let sections = sections();
     let mut chain: Vec<_> = sections
         .iter()
@@ -87,6 +104,7 @@ fn load_everything(folders: &Folders) -> usize {
         .collect();
     chain.insert(3, "equalizer#1".into());
     chain.push("midside_equalizer#4".into());
+    chain.retain(|id: &String| exists(id, version));
 
     let bands = |seed: usize| -> Map<String, Value> {
         (0..32)
@@ -145,7 +163,7 @@ fn load_everything(folders: &Folders) -> usize {
     }
     send(&commands);
     std::thread::sleep(Duration::from_millis(500));
-    commands.len()
+    (chain.len(), commands.len())
 }
 
 fn eq() -> EqSettings {
@@ -228,12 +246,10 @@ fn every_effect_survives() {
     let sandbox = sandbox();
     let folders = Folders::from_env();
     let ee = EasyEffects::new(&folders);
-    let Ok(Status::Running { version, .. }) = ee.status() else {
-        panic!("{:?}", ee.status());
-    };
+    let version = version(&ee);
     println!("EasyEffects {version}");
 
-    let sent = load_everything(&folders);
+    let (effects, sent) = load_everything(&folders, &version);
     ee.set_bypassed(true).unwrap();
     let before = ee.state().unwrap();
     let values = before.values.values();
@@ -244,13 +260,14 @@ fn every_effect_survives() {
         "{} effects, {total} settings, {sent} of them set",
         before.chain.len()
     );
-    assert_eq!(before.chain.len(), 35);
+    assert_eq!(before.chain.len(), effects);
+    assert!(effects >= 32);
     assert_eq!(before.blocklist.len(), 3);
-    let midside = &before.values[&PluginId::new("midside_equalizer", 4)];
-    assert!(
-        midside.channels.values().all(|bands| bands.len() > 80),
-        "{midside:?}"
-    );
+    if exists("midside_equalizer", &version) {
+        let midside = &before.values[&PluginId::new("midside_equalizer", 4)];
+        let mut channels = midside.channels.values();
+        assert!(channels.all(|bands| bands.len() > 80), "{midside:?}");
+    }
     assert_same(&before, &ee.state().unwrap());
 
     // Apply, read back, undo.
@@ -373,7 +390,7 @@ fn a_full_disk_changes_nothing() {
     let mut folders = Folders::from_env();
     sandbox();
     let real = EasyEffects::new(&folders);
-    load_everything(&folders);
+    load_everything(&folders, &version(&real));
     let before = real.state().unwrap();
     let presets = folders.data.join("easyeffects");
     folders.data = folder;

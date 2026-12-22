@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 /// Older versions lack access to the bands of single channels.
-const OLDEST: [u32; 3] = [8, 2, 9];
+const OLDEST: [u32; 3] = [8, 2, 8];
 const FLATPAK: &str = "app/com.github.wwmm.easyeffects";
 
 pub(crate) struct Program {
@@ -148,10 +148,10 @@ mod tests {
     fn compares_versions() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            program(dir.path(), "easyeffects 8.2.9").version(),
-            Ok("8.2.9".into())
+            program(dir.path(), "easyeffects 8.2.8").version(),
+            Ok("8.2.8".into())
         );
-        for old in ["7.2.5", "8.2.6"] {
+        for old in ["7.2.5", "8.2.7"] {
             assert_eq!(
                 program(dir.path(), &format!("easyeffects {old}")).version(),
                 Err(EasyFxError::TooOld(old.into()))

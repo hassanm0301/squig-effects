@@ -16,7 +16,7 @@ design decisions. **[verified]** marks facts tested on 2026-12-22 with EasyEffec
 | Theme | Dark only, whatever the desktop uses. No theme setting |
 | Layout | EasyEffects structure: header, graph on top, list on the left, editor on the right, bottom toolbar |
 | Band editing | Vertical sliders with a gear popup, as in EasyEffects, plus draggable graph points |
-| EasyEffects | Native package, 8.2.9 or later, running. 8.2.6 lacks per-channel band access |
+| EasyEffects | Native package, 8.2.8 or later, running. 8.2.7 lacks per-channel band access |
 | Other effects | Applying replaces the whole output chain, after a backup |
 | Live preview | Optional toggle, off by default |
 | Autoload | Optional checkbox when applying |
@@ -231,7 +231,7 @@ All of this belongs to one crate, `squig-easyfx`.
 
 ### 4.3 Apply
 
-1. Check that the socket answers and the version is at least 8.2.9.
+1. Check that the socket answers and the version is at least 8.2.8.
 2. Build and validate the preset in memory (gain ±36, frequency 20–20,000, Q 0.1–100, 1–32 bands).
 3. Take a backup (4.4). If it fails, stop. Nothing has changed yet.
 4. Write the preset atomically, then send `load_preset`.
