@@ -1,0 +1,1288 @@
+# EasyEffects v8.3.3, GPL-3.0-or-later. Made by tools/easyeffects-properties.py.
+# [effect], then one setting per line: name, kind, smallest and largest value.
+
+[autogain]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+target real -100 0
+reference int
+maximumHistory int 6 3600
+silenceThreshold real -100 0
+forceSilence bool
+
+[autotune]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+mode int
+channelFilter int 0 16
+tuning real 400.0 480.0
+bias real 0.0 1.0
+filter real 0.02 0.5
+correction real 0.0 1.0
+offset real -2.0 2.0
+bendRange real 0.0 7.0
+fastMode bool
+noteC bool
+noteCSharp bool
+noteD bool
+noteDSharp bool
+noteE bool
+noteF bool
+noteFSharp bool
+noteG bool
+noteGSharp bool
+noteA bool
+noteASharp bool
+noteB bool
+
+[bass_enhancer]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+amount real -100 36
+harmonics real 0.1 10
+scope real 10 250
+floor real 10 120
+blend real -10 10
+floorActive bool
+listen bool
+
+[bass_loudness]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+loudness real -100 0
+output real -100 0
+link real -100 0
+
+[compressor]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dry real -80.01 20
+wet real -80.01 20
+dryWetBalance real 0 100
+mode int
+attack real 0 2000
+release real 0 5000
+releaseThreshold real -80.01 0
+threshold real -60 0
+hold real 0 1000
+ratio real 1 100
+knee real -24 0
+makeup real -60 60
+boostAmount real -72 72
+boostThreshold real -120 -60
+sidechainListen bool
+sidechainType int
+sidechainMode int
+stereoSplit bool
+sidechainSource int
+stereoSplitSource int
+sidechainPreamp real -80.01 40
+sidechainReactivity real 0 250
+sidechainLookahead real 0 20
+hpfMode int
+hpfFrequency real 10 20000
+lpfMode int
+lpfFrequency real 10 20000
+sidechainInputDevice text
+inputToSidechain real -80.01 40
+inputToLink real -80.01 40
+sidechainToInput real -80.01 40
+sidechainToLink real -80.01 40
+linkToSidechain real -80.01 40
+linkToInput real -80.01 40
+
+[convolver]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+kernelName text
+irWidth int 0 200
+autogain bool
+dry real -100 20
+wet real -100 20
+targetSofaAzimuth real
+targetSofaElevation real
+targetSofaRadius real
+
+[crossfeed]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+fcut int 300 2000
+feed real 1 15
+
+[crosstalk_canceller]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+phantomCenterOnly bool
+delayUs real 200 500
+decayDb real -6 0
+
+[crusher]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+mode int
+bitReduction real 1.0 16.0
+morph real 0 1
+dc real -12.041 12.041
+antiAliasing real 0 1
+sampleReduction int 1 250
+lfoActive bool
+lfoRange int 1 250
+lfoRate real 0.01 200
+
+[crystalizer]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+adaptiveIntensity bool
+oversampling bool
+oversamplingQuality real 0 10
+useFixedQuantum bool
+transitionBand real 10 1000
+intensityBand0 real -40 32
+intensityBand1 real -40 32
+intensityBand2 real -40 32
+intensityBand3 real -40 32
+intensityBand4 real -40 32
+intensityBand5 real -40 32
+intensityBand6 real -40 32
+intensityBand7 real -40 32
+intensityBand8 real -40 32
+intensityBand9 real -40 32
+intensityBand10 real -40 32
+intensityBand11 real -40 32
+intensityBand12 real -40 32
+muteBand0 bool
+muteBand1 bool
+muteBand2 bool
+muteBand3 bool
+muteBand4 bool
+muteBand5 bool
+muteBand6 bool
+muteBand7 bool
+muteBand8 bool
+muteBand9 bool
+muteBand10 bool
+muteBand11 bool
+muteBand12 bool
+bypassBand0 bool
+bypassBand1 bool
+bypassBand2 bool
+bypassBand3 bool
+bypassBand4 bool
+bypassBand5 bool
+bypassBand6 bool
+bypassBand7 bool
+bypassBand8 bool
+bypassBand9 bool
+bypassBand10 bool
+bypassBand11 bool
+bypassBand12 bool
+
+[deepfilternet]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+model int
+monoProcessing bool
+attenuationLimit real 0 100
+minProcessingThreshold real -15 35
+maxErbProcessingThreshold real -15 35
+maxDfProcessingThreshold real -15 35
+minProcessingBuffer int 0 10
+postFilterBeta real 0 0.05
+
+[deesser]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+detection int
+mode int
+threshold real -60 0
+ratio real 1 20
+laxity int 1 100
+makeup real 0 36
+f1Freq real 10 18000
+f2Freq real 10 18000
+f1Level real -24 24
+f2Level real -24 24
+f2Q real 0.1 100
+scListen bool
+
+[delay]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dryL real -80.01 20
+dryR real -80.01 20
+wetL real -80.01 20
+wetR real -80.01 20
+modeL int
+modeR int
+timeL real 0 1000
+timeR real 0 1000
+invertPhaseL bool
+invertPhaseR bool
+sampleL real 0 10000
+sampleR real 0 10000
+metersL real 0 200
+metersR real 0 200
+centimetersL real 0 100
+centimetersR real 0 100
+temperatureL real -60 60
+temperatureR real -60 60
+
+[echo_canceller]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+enableEchoCanceller bool
+echoCancellerMobileMode bool
+echoCancellerEnforceHighPass bool
+enableNoiseSuppression bool
+noiseSuppressionLevel int
+enableHighPassFilter bool
+highPassFilterFullBand bool
+enableAGC bool
+
+[equalizer]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+numBands int 1 32
+mode int
+splitChannels bool
+balance real -100 100
+pitchLeft real -120 120
+pitchRight real -120 120
+viewLeftChannel bool
+decramp int
+
+[equalizer_channel]
+band0Gain real -36 36
+band1Gain real -36 36
+band2Gain real -36 36
+band3Gain real -36 36
+band4Gain real -36 36
+band5Gain real -36 36
+band6Gain real -36 36
+band7Gain real -36 36
+band8Gain real -36 36
+band9Gain real -36 36
+band10Gain real -36 36
+band11Gain real -36 36
+band12Gain real -36 36
+band13Gain real -36 36
+band14Gain real -36 36
+band15Gain real -36 36
+band16Gain real -36 36
+band17Gain real -36 36
+band18Gain real -36 36
+band19Gain real -36 36
+band20Gain real -36 36
+band21Gain real -36 36
+band22Gain real -36 36
+band23Gain real -36 36
+band24Gain real -36 36
+band25Gain real -36 36
+band26Gain real -36 36
+band27Gain real -36 36
+band28Gain real -36 36
+band29Gain real -36 36
+band30Gain real -36 36
+band31Gain real -36 36
+band0Frequency real 10 24000
+band1Frequency real 10 24000
+band2Frequency real 10 24000
+band3Frequency real 10 24000
+band4Frequency real 10 24000
+band5Frequency real 10 24000
+band6Frequency real 10 24000
+band7Frequency real 10 24000
+band8Frequency real 10 24000
+band9Frequency real 10 24000
+band10Frequency real 10 24000
+band11Frequency real 10 24000
+band12Frequency real 10 24000
+band13Frequency real 10 24000
+band14Frequency real 10 24000
+band15Frequency real 10 24000
+band16Frequency real 10 24000
+band17Frequency real 10 24000
+band18Frequency real 10 24000
+band19Frequency real 10 24000
+band20Frequency real 10 24000
+band21Frequency real 10 24000
+band22Frequency real 10 24000
+band23Frequency real 10 24000
+band24Frequency real 10 24000
+band25Frequency real 10 24000
+band26Frequency real 10 24000
+band27Frequency real 10 24000
+band28Frequency real 10 24000
+band29Frequency real 10 24000
+band30Frequency real 10 24000
+band31Frequency real 10 24000
+band0Q real 0 100
+band1Q real 0 100
+band2Q real 0 100
+band3Q real 0 100
+band4Q real 0 100
+band5Q real 0 100
+band6Q real 0 100
+band7Q real 0 100
+band8Q real 0 100
+band9Q real 0 100
+band10Q real 0 100
+band11Q real 0 100
+band12Q real 0 100
+band13Q real 0 100
+band14Q real 0 100
+band15Q real 0 100
+band16Q real 0 100
+band17Q real 0 100
+band18Q real 0 100
+band19Q real 0 100
+band20Q real 0 100
+band21Q real 0 100
+band22Q real 0 100
+band23Q real 0 100
+band24Q real 0 100
+band25Q real 0 100
+band26Q real 0 100
+band27Q real 0 100
+band28Q real 0 100
+band29Q real 0 100
+band30Q real 0 100
+band31Q real 0 100
+band0Width real 0 12
+band1Width real 0 12
+band2Width real 0 12
+band3Width real 0 12
+band4Width real 0 12
+band5Width real 0 12
+band6Width real 0 12
+band7Width real 0 12
+band8Width real 0 12
+band9Width real 0 12
+band10Width real 0 12
+band11Width real 0 12
+band12Width real 0 12
+band13Width real 0 12
+band14Width real 0 12
+band15Width real 0 12
+band16Width real 0 12
+band17Width real 0 12
+band18Width real 0 12
+band19Width real 0 12
+band20Width real 0 12
+band21Width real 0 12
+band22Width real 0 12
+band23Width real 0 12
+band24Width real 0 12
+band25Width real 0 12
+band26Width real 0 12
+band27Width real 0 12
+band28Width real 0 12
+band29Width real 0 12
+band30Width real 0 12
+band31Width real 0 12
+band0Type int
+band1Type int
+band2Type int
+band3Type int
+band4Type int
+band5Type int
+band6Type int
+band7Type int
+band8Type int
+band9Type int
+band10Type int
+band11Type int
+band12Type int
+band13Type int
+band14Type int
+band15Type int
+band16Type int
+band17Type int
+band18Type int
+band19Type int
+band20Type int
+band21Type int
+band22Type int
+band23Type int
+band24Type int
+band25Type int
+band26Type int
+band27Type int
+band28Type int
+band29Type int
+band30Type int
+band31Type int
+band0Mode int
+band1Mode int
+band2Mode int
+band3Mode int
+band4Mode int
+band5Mode int
+band6Mode int
+band7Mode int
+band8Mode int
+band9Mode int
+band10Mode int
+band11Mode int
+band12Mode int
+band13Mode int
+band14Mode int
+band15Mode int
+band16Mode int
+band17Mode int
+band18Mode int
+band19Mode int
+band20Mode int
+band21Mode int
+band22Mode int
+band23Mode int
+band24Mode int
+band25Mode int
+band26Mode int
+band27Mode int
+band28Mode int
+band29Mode int
+band30Mode int
+band31Mode int
+band0Slope int
+band1Slope int
+band2Slope int
+band3Slope int
+band4Slope int
+band5Slope int
+band6Slope int
+band7Slope int
+band8Slope int
+band9Slope int
+band10Slope int
+band11Slope int
+band12Slope int
+band13Slope int
+band14Slope int
+band15Slope int
+band16Slope int
+band17Slope int
+band18Slope int
+band19Slope int
+band20Slope int
+band21Slope int
+band22Slope int
+band23Slope int
+band24Slope int
+band25Slope int
+band26Slope int
+band27Slope int
+band28Slope int
+band29Slope int
+band30Slope int
+band31Slope int
+band0Solo bool
+band1Solo bool
+band2Solo bool
+band3Solo bool
+band4Solo bool
+band5Solo bool
+band6Solo bool
+band7Solo bool
+band8Solo bool
+band9Solo bool
+band10Solo bool
+band11Solo bool
+band12Solo bool
+band13Solo bool
+band14Solo bool
+band15Solo bool
+band16Solo bool
+band17Solo bool
+band18Solo bool
+band19Solo bool
+band20Solo bool
+band21Solo bool
+band22Solo bool
+band23Solo bool
+band24Solo bool
+band25Solo bool
+band26Solo bool
+band27Solo bool
+band28Solo bool
+band29Solo bool
+band30Solo bool
+band31Solo bool
+band0Mute bool
+band1Mute bool
+band2Mute bool
+band3Mute bool
+band4Mute bool
+band5Mute bool
+band6Mute bool
+band7Mute bool
+band8Mute bool
+band9Mute bool
+band10Mute bool
+band11Mute bool
+band12Mute bool
+band13Mute bool
+band14Mute bool
+band15Mute bool
+band16Mute bool
+band17Mute bool
+band18Mute bool
+band19Mute bool
+band20Mute bool
+band21Mute bool
+band22Mute bool
+band23Mute bool
+band24Mute bool
+band25Mute bool
+band26Mute bool
+band27Mute bool
+band28Mute bool
+band29Mute bool
+band30Mute bool
+band31Mute bool
+
+[exciter]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+amount real -100 36
+harmonics real 0.1 10
+scope real 2000 12000
+ceil real 10000 20000
+blend real -10 10
+ceilActive bool
+listen bool
+
+[expander]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dry real -80.01 20
+wet real -80.01 20
+dryWetBalance real 0 100
+mode int
+attack real 0 2000
+release real 0 5000
+releaseThreshold real -80.01 0
+threshold real -60 0
+hold real 0 1000
+ratio real 1 100
+knee real -24 0
+makeup real -60 60
+sidechainListen bool
+sidechainType int
+sidechainMode int
+stereoSplit bool
+sidechainSource int
+stereoSplitSource int
+sidechainPreamp real -80.01 40
+sidechainReactivity real 0 250
+sidechainLookahead real 0 20
+hpfMode int
+hpfFrequency real 10 20000
+lpfMode int
+lpfFrequency real 10 20000
+sidechainInputDevice text
+inputToSidechain real -80.01 40
+inputToLink real -80.01 40
+sidechainToInput real -80.01 40
+sidechainToLink real -80.01 40
+linkToSidechain real -80.01 40
+linkToInput real -80.01 40
+
+[filter]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+type int
+equalMode int
+mode int
+slope int
+frequency real 10 24000
+width real 0.0 12.0
+quality real 0.0 100.0
+gain real -36 36
+balance real -100 100
+decramp int
+
+[gate]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dry real -80.01 20
+wet real -80.01 20
+dryWetBalance real 0 100
+mode int
+attack real 0 2000
+release real 0 5000
+hold real 0 1000
+curveThreshold real -60 0
+curveZone real -60 0
+hysteresis bool
+hysteresisThreshold real -60 0
+hysteresisZone real -60 0
+reduction real -72 72
+makeup real -60 60
+sidechainListen bool
+sidechainType int
+sidechainMode int
+stereoSplit bool
+sidechainSource int
+stereoSplitSource int
+sidechainPreamp real -80.01 40
+sidechainReactivity real 0 250
+sidechainLookahead real 0 20
+hpfMode int
+hpfFrequency real 10 20000
+lpfMode int
+lpfFrequency real 10 20000
+sidechainInputDevice text
+inputToSidechain real -80.01 40
+inputToLink real -80.01 40
+sidechainToInput real -80.01 40
+sidechainToLink real -80.01 40
+linkToSidechain real -80.01 40
+linkToInput real -80.01 40
+
+[harmonizer]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dryWet int 0 127
+intervalLeft int -12 12
+intervalRight int -12 12
+note int 0 11
+chord int 0 33
+chordMode bool
+gainLeft int -64 64
+gainRight int -64 64
+
+[level_meter]
+bypass bool
+
+[limiter]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+mode int
+oversampling int
+dithering int
+sidechainType int
+lookahead real 0.1 20
+attack real 0.25 20
+release real 0.25 20
+threshold real -48 0
+gainBoost bool
+sidechainPreamp real -80.01 40
+stereoLink real 0 100
+alr bool
+alrAttack real 0.10 200
+alrRelease real 10 1000
+alrKnee real -12 12
+alrKneeSmooth real -48 0
+sidechainInputDevice text
+inputToSidechain real -80.01 40
+inputToLink real -80.01 40
+sidechainToInput real -80.01 40
+sidechainToLink real -80.01 40
+linkToSidechain real -80.01 40
+linkToInput real -80.01 40
+
+[loudness]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+mode int
+fft int
+std int
+volume real -83 7
+compensate bool
+clipping bool
+clippingRange real 0 24
+iirApproximation int
+
+[maximizer]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+release real 1 100
+threshold real -30 0
+
+[midside_equalizer]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+numBands int 1 32
+mode int
+splitChannels bool
+balance real -100 100
+pitchMid real -120 120
+pitchSide real -120 120
+viewMidChannel bool
+decramp int
+
+[multiband_compressor]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dry real -80.01 20
+wet real -80.01 20
+dryWetBalance real 0 100
+viewSidechain bool
+externalSidechainEnabled bool
+stereoSplit bool
+compressorMode int
+envelopeBoost int
+slope int
+inputToSidechain real -80.01 40
+inputToLink real -80.01 40
+sidechainToInput real -80.01 40
+sidechainToLink real -80.01 40
+linkToSidechain real -80.01 40
+linkToInput real -80.01 40
+band1Enable bool
+band2Enable bool
+band3Enable bool
+band4Enable bool
+band5Enable bool
+band6Enable bool
+band7Enable bool
+band1SplitFrequency real 10 20000
+band2SplitFrequency real 10 20000
+band3SplitFrequency real 10 20000
+band4SplitFrequency real 10 20000
+band5SplitFrequency real 10 20000
+band6SplitFrequency real 10 20000
+band7SplitFrequency real 10 20000
+sidechainInputDevice text
+band0SidechainType int
+band1SidechainType int
+band2SidechainType int
+band3SidechainType int
+band4SidechainType int
+band5SidechainType int
+band6SidechainType int
+band7SidechainType int
+band0SidechainMode int
+band1SidechainMode int
+band2SidechainMode int
+band3SidechainMode int
+band4SidechainMode int
+band5SidechainMode int
+band6SidechainMode int
+band7SidechainMode int
+band0SidechainSource int
+band1SidechainSource int
+band2SidechainSource int
+band3SidechainSource int
+band4SidechainSource int
+band5SidechainSource int
+band6SidechainSource int
+band7SidechainSource int
+band0StereoSplitSource int
+band1StereoSplitSource int
+band2StereoSplitSource int
+band3StereoSplitSource int
+band4StereoSplitSource int
+band5StereoSplitSource int
+band6StereoSplitSource int
+band7StereoSplitSource int
+band0SidechainLookahead real 0 20
+band1SidechainLookahead real 0 20
+band2SidechainLookahead real 0 20
+band3SidechainLookahead real 0 20
+band4SidechainLookahead real 0 20
+band5SidechainLookahead real 0 20
+band6SidechainLookahead real 0 20
+band7SidechainLookahead real 0 20
+band0SidechainReactivity real 0 250
+band1SidechainReactivity real 0 250
+band2SidechainReactivity real 0 250
+band3SidechainReactivity real 0 250
+band4SidechainReactivity real 0 250
+band5SidechainReactivity real 0 250
+band6SidechainReactivity real 0 250
+band7SidechainReactivity real 0 250
+band0SidechainPreamp real -80.01 40
+band1SidechainPreamp real -80.01 40
+band2SidechainPreamp real -80.01 40
+band3SidechainPreamp real -80.01 40
+band4SidechainPreamp real -80.01 40
+band5SidechainPreamp real -80.01 40
+band6SidechainPreamp real -80.01 40
+band7SidechainPreamp real -80.01 40
+band0SidechainCustomLowcutFilter bool
+band1SidechainCustomLowcutFilter bool
+band2SidechainCustomLowcutFilter bool
+band3SidechainCustomLowcutFilter bool
+band4SidechainCustomLowcutFilter bool
+band5SidechainCustomLowcutFilter bool
+band6SidechainCustomLowcutFilter bool
+band7SidechainCustomLowcutFilter bool
+band0SidechainCustomHighcutFilter bool
+band1SidechainCustomHighcutFilter bool
+band2SidechainCustomHighcutFilter bool
+band3SidechainCustomHighcutFilter bool
+band4SidechainCustomHighcutFilter bool
+band5SidechainCustomHighcutFilter bool
+band6SidechainCustomHighcutFilter bool
+band7SidechainCustomHighcutFilter bool
+band0SidechainLowcutFrequency real 10 20000
+band1SidechainLowcutFrequency real 10 20000
+band2SidechainLowcutFrequency real 10 20000
+band3SidechainLowcutFrequency real 10 20000
+band4SidechainLowcutFrequency real 10 20000
+band5SidechainLowcutFrequency real 10 20000
+band6SidechainLowcutFrequency real 10 20000
+band7SidechainLowcutFrequency real 10 20000
+band0SidechainHighcutFrequency real 10 20000
+band1SidechainHighcutFrequency real 10 20000
+band2SidechainHighcutFrequency real 10 20000
+band3SidechainHighcutFrequency real 10 20000
+band4SidechainHighcutFrequency real 10 20000
+band5SidechainHighcutFrequency real 10 20000
+band6SidechainHighcutFrequency real 10 20000
+band7SidechainHighcutFrequency real 10 20000
+band0CompressionMode int
+band1CompressionMode int
+band2CompressionMode int
+band3CompressionMode int
+band4CompressionMode int
+band5CompressionMode int
+band6CompressionMode int
+band7CompressionMode int
+band0CompressorEnable bool
+band1CompressorEnable bool
+band2CompressorEnable bool
+band3CompressorEnable bool
+band4CompressorEnable bool
+band5CompressorEnable bool
+band6CompressorEnable bool
+band7CompressorEnable bool
+band0Solo bool
+band1Solo bool
+band2Solo bool
+band3Solo bool
+band4Solo bool
+band5Solo bool
+band6Solo bool
+band7Solo bool
+band0Mute bool
+band1Mute bool
+band2Mute bool
+band3Mute bool
+band4Mute bool
+band5Mute bool
+band6Mute bool
+band7Mute bool
+band0AttackThreshold real -60 0
+band1AttackThreshold real -60 0
+band2AttackThreshold real -60 0
+band3AttackThreshold real -60 0
+band4AttackThreshold real -60 0
+band5AttackThreshold real -60 0
+band6AttackThreshold real -60 0
+band7AttackThreshold real -60 0
+band0AttackTime real 0 2000
+band1AttackTime real 0 2000
+band2AttackTime real 0 2000
+band3AttackTime real 0 2000
+band4AttackTime real 0 2000
+band5AttackTime real 0 2000
+band6AttackTime real 0 2000
+band7AttackTime real 0 2000
+band0ReleaseThreshold real -80.01 36
+band1ReleaseThreshold real -80.01 36
+band2ReleaseThreshold real -80.01 36
+band3ReleaseThreshold real -80.01 36
+band4ReleaseThreshold real -80.01 36
+band5ReleaseThreshold real -80.01 36
+band6ReleaseThreshold real -80.01 36
+band7ReleaseThreshold real -80.01 36
+band0ReleaseTime real 0 5000
+band1ReleaseTime real 0 5000
+band2ReleaseTime real 0 5000
+band3ReleaseTime real 0 5000
+band4ReleaseTime real 0 5000
+band5ReleaseTime real 0 5000
+band6ReleaseTime real 0 5000
+band7ReleaseTime real 0 5000
+band0HoldTime real 0 1000
+band1HoldTime real 0 1000
+band2HoldTime real 0 1000
+band3HoldTime real 0 1000
+band4HoldTime real 0 1000
+band5HoldTime real 0 1000
+band6HoldTime real 0 1000
+band7HoldTime real 0 1000
+band0Ratio real 1 100
+band1Ratio real 1 100
+band2Ratio real 1 100
+band3Ratio real 1 100
+band4Ratio real 1 100
+band5Ratio real 1 100
+band6Ratio real 1 100
+band7Ratio real 1 100
+band0Knee real -24 0
+band1Knee real -24 0
+band2Knee real -24 0
+band3Knee real -24 0
+band4Knee real -24 0
+band5Knee real -24 0
+band6Knee real -24 0
+band7Knee real -24 0
+band0BoostThreshold real -120 -60
+band1BoostThreshold real -120 -60
+band2BoostThreshold real -120 -60
+band3BoostThreshold real -120 -60
+band4BoostThreshold real -120 -60
+band5BoostThreshold real -120 -60
+band6BoostThreshold real -120 -60
+band7BoostThreshold real -120 -60
+band0BoostAmount real -72 72
+band1BoostAmount real -72 72
+band2BoostAmount real -72 72
+band3BoostAmount real -72 72
+band4BoostAmount real -72 72
+band5BoostAmount real -72 72
+band6BoostAmount real -72 72
+band7BoostAmount real -72 72
+band0Makeup real -60 60
+band1Makeup real -60 60
+band2Makeup real -60 60
+band3Makeup real -60 60
+band4Makeup real -60 60
+band5Makeup real -60 60
+band6Makeup real -60 60
+band7Makeup real -60 60
+
+[multiband_gate]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dry real -80.01 20
+wet real -80.01 20
+dryWetBalance real 0 100
+viewSidechain bool
+externalSidechainEnabled bool
+stereoSplit bool
+gateMode int
+envelopeBoost int
+slope int
+inputToSidechain real -80.01 40
+inputToLink real -80.01 40
+sidechainToInput real -80.01 40
+sidechainToLink real -80.01 40
+linkToSidechain real -80.01 40
+linkToInput real -80.01 40
+band1Enable bool
+band2Enable bool
+band3Enable bool
+band4Enable bool
+band5Enable bool
+band6Enable bool
+band7Enable bool
+band1SplitFrequency real 10 20000
+band2SplitFrequency real 10 20000
+band3SplitFrequency real 10 20000
+band4SplitFrequency real 10 20000
+band5SplitFrequency real 10 20000
+band6SplitFrequency real 10 20000
+band7SplitFrequency real 10 20000
+sidechainInputDevice text
+band0SidechainType int
+band1SidechainType int
+band2SidechainType int
+band3SidechainType int
+band4SidechainType int
+band5SidechainType int
+band6SidechainType int
+band7SidechainType int
+band0SidechainMode int
+band1SidechainMode int
+band2SidechainMode int
+band3SidechainMode int
+band4SidechainMode int
+band5SidechainMode int
+band6SidechainMode int
+band7SidechainMode int
+band0SidechainSource int
+band1SidechainSource int
+band2SidechainSource int
+band3SidechainSource int
+band4SidechainSource int
+band5SidechainSource int
+band6SidechainSource int
+band7SidechainSource int
+band0StereoSplitSource int
+band1StereoSplitSource int
+band2StereoSplitSource int
+band3StereoSplitSource int
+band4StereoSplitSource int
+band5StereoSplitSource int
+band6StereoSplitSource int
+band7StereoSplitSource int
+band0SidechainLookahead real 0 20
+band1SidechainLookahead real 0 20
+band2SidechainLookahead real 0 20
+band3SidechainLookahead real 0 20
+band4SidechainLookahead real 0 20
+band5SidechainLookahead real 0 20
+band6SidechainLookahead real 0 20
+band7SidechainLookahead real 0 20
+band0SidechainReactivity real 0 250
+band1SidechainReactivity real 0 250
+band2SidechainReactivity real 0 250
+band3SidechainReactivity real 0 250
+band4SidechainReactivity real 0 250
+band5SidechainReactivity real 0 250
+band6SidechainReactivity real 0 250
+band7SidechainReactivity real 0 250
+band0SidechainPreamp real -80.01 40
+band1SidechainPreamp real -80.01 40
+band2SidechainPreamp real -80.01 40
+band3SidechainPreamp real -80.01 40
+band4SidechainPreamp real -80.01 40
+band5SidechainPreamp real -80.01 40
+band6SidechainPreamp real -80.01 40
+band7SidechainPreamp real -80.01 40
+band0SidechainCustomLowcutFilter bool
+band1SidechainCustomLowcutFilter bool
+band2SidechainCustomLowcutFilter bool
+band3SidechainCustomLowcutFilter bool
+band4SidechainCustomLowcutFilter bool
+band5SidechainCustomLowcutFilter bool
+band6SidechainCustomLowcutFilter bool
+band7SidechainCustomLowcutFilter bool
+band0SidechainCustomHighcutFilter bool
+band1SidechainCustomHighcutFilter bool
+band2SidechainCustomHighcutFilter bool
+band3SidechainCustomHighcutFilter bool
+band4SidechainCustomHighcutFilter bool
+band5SidechainCustomHighcutFilter bool
+band6SidechainCustomHighcutFilter bool
+band7SidechainCustomHighcutFilter bool
+band0SidechainLowcutFrequency real 10 20000
+band1SidechainLowcutFrequency real 10 20000
+band2SidechainLowcutFrequency real 10 20000
+band3SidechainLowcutFrequency real 10 20000
+band4SidechainLowcutFrequency real 10 20000
+band5SidechainLowcutFrequency real 10 20000
+band6SidechainLowcutFrequency real 10 20000
+band7SidechainLowcutFrequency real 10 20000
+band0SidechainHighcutFrequency real 10 20000
+band1SidechainHighcutFrequency real 10 20000
+band2SidechainHighcutFrequency real 10 20000
+band3SidechainHighcutFrequency real 10 20000
+band4SidechainHighcutFrequency real 10 20000
+band5SidechainHighcutFrequency real 10 20000
+band6SidechainHighcutFrequency real 10 20000
+band7SidechainHighcutFrequency real 10 20000
+band0GateEnable bool
+band1GateEnable bool
+band2GateEnable bool
+band3GateEnable bool
+band4GateEnable bool
+band5GateEnable bool
+band6GateEnable bool
+band7GateEnable bool
+band0Solo bool
+band1Solo bool
+band2Solo bool
+band3Solo bool
+band4Solo bool
+band5Solo bool
+band6Solo bool
+band7Solo bool
+band0Mute bool
+band1Mute bool
+band2Mute bool
+band3Mute bool
+band4Mute bool
+band5Mute bool
+band6Mute bool
+band7Mute bool
+band0AttackTime real 0 2000
+band1AttackTime real 0 2000
+band2AttackTime real 0 2000
+band3AttackTime real 0 2000
+band4AttackTime real 0 2000
+band5AttackTime real 0 2000
+band6AttackTime real 0 2000
+band7AttackTime real 0 2000
+band0ReleaseTime real 0 5000
+band1ReleaseTime real 0 5000
+band2ReleaseTime real 0 5000
+band3ReleaseTime real 0 5000
+band4ReleaseTime real 0 5000
+band5ReleaseTime real 0 5000
+band6ReleaseTime real 0 5000
+band7ReleaseTime real 0 5000
+band0HoldTime real 0 1000
+band1HoldTime real 0 1000
+band2HoldTime real 0 1000
+band3HoldTime real 0 1000
+band4HoldTime real 0 1000
+band5HoldTime real 0 1000
+band6HoldTime real 0 1000
+band7HoldTime real 0 1000
+band0Hysteresis bool
+band1Hysteresis bool
+band2Hysteresis bool
+band3Hysteresis bool
+band4Hysteresis bool
+band5Hysteresis bool
+band6Hysteresis bool
+band7Hysteresis bool
+band0HysteresisThreshold real -60 0
+band1HysteresisThreshold real -60 0
+band2HysteresisThreshold real -60 0
+band3HysteresisThreshold real -60 0
+band4HysteresisThreshold real -60 0
+band5HysteresisThreshold real -60 0
+band6HysteresisThreshold real -60 0
+band7HysteresisThreshold real -60 0
+band0HysteresisZone real -60 0
+band1HysteresisZone real -60 0
+band2HysteresisZone real -60 0
+band3HysteresisZone real -60 0
+band4HysteresisZone real -60 0
+band5HysteresisZone real -60 0
+band6HysteresisZone real -60 0
+band7HysteresisZone real -60 0
+band0CurveThreshold real -60 0
+band1CurveThreshold real -60 0
+band2CurveThreshold real -60 0
+band3CurveThreshold real -60 0
+band4CurveThreshold real -60 0
+band5CurveThreshold real -60 0
+band6CurveThreshold real -60 0
+band7CurveThreshold real -60 0
+band0CurveZone real -60 0
+band1CurveZone real -60 0
+band2CurveZone real -60 0
+band3CurveZone real -60 0
+band4CurveZone real -60 0
+band5CurveZone real -60 0
+band6CurveZone real -60 0
+band7CurveZone real -60 0
+band0Reduction real -72 72
+band1Reduction real -72 72
+band2Reduction real -72 72
+band3Reduction real -72 72
+band4Reduction real -72 72
+band5Reduction real -72 72
+band6Reduction real -72 72
+band7Reduction real -72 72
+band0Makeup real -60 60
+band1Makeup real -60 60
+band2Makeup real -60 60
+band3Makeup real -60 60
+band4Makeup real -60 60
+band5Makeup real -60 60
+band6Makeup real -60 60
+band7Makeup real -60 60
+
+[pitch]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+dry real -100 20
+wet real -100 20
+cents real -100.0 100.0
+semitones real -12.0 12.0
+octaves real -3.0 3.0
+quickSeek bool
+antiAlias bool
+sequenceLength int 0 100
+seekWindow int 0 100
+overlapLength int 0 100
+tempoDifference real -50 100
+rateDifference real -50 100
+
+[reverb]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+roomSize int
+decayTime real 0.4 15
+hfDamp real 2000 20000
+diffusion real 0 1
+amount real -100 6
+dry real -100 6
+predelay real 0 500
+bassCut real 20 20000
+trebleCut real 20 20000
+
+[rnnoise]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+modelName text
+useStandardModel bool
+enableVad bool
+vadThres real 0 100
+wet real -100 20
+release real 0 20000
+
+[speex]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+enableDenoise bool
+noiseSuppression int -100 -1
+enableAgc bool
+enableVad bool
+vadProbabilityStart int 0 100
+vadProbabilityContinue int 0 100
+enableDereverb bool
+
+[stereo_tools]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+balanceIn real -1 1
+balanceOut real -1 1
+softclip bool
+mutel bool
+muter bool
+phasel bool
+phaser bool
+mode int
+slev real -36 36
+sbal real -1 1
+mlev real -36 36
+mpan real -1 1
+stereoBase real -1 1
+delay real -20 20
+scLevel real 1 100
+stereoPhase real 0 360
+dry real -100 20
+wet real -100 20
+
+[voice_suppressor]
+bypass bool
+inputGain real -36 36
+outputGain real -36 36
+freqStart real 20 22000
+freqEnd real 20 22000
+correlation real 1 100
+phaseDifference real 1 180
+minKurtosis real 0 100.0
+maxInstFreq real 0 100.0
+invertedMode bool

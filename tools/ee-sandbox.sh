@@ -56,6 +56,7 @@ CONF
   env -u DISPLAY -u WAYLAND_DISPLAY -u PIPEWIRE_REMOTE -u PULSE_SERVER -u DBUS_SESSION_BUS_ADDRESS \
     HOME="$box/home" XDG_RUNTIME_DIR="$box/run" XDG_CONFIG_HOME="$box/config" XDG_DATA_HOME="$box/data" \
     XDG_CACHE_HOME="$box/cache" XDG_STATE_HOME="$box/state" QT_QPA_PLATFORM=offscreen \
+    CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
     EE_SANDBOX="$box" EE_SANDBOX_INNER=1 \
     timeout "${EE_SANDBOX_TIMEOUT:-120}" dbus-run-session --config-file="$box/bus.conf" -- bash "$0" "$@" || status=$?
   exit "$status"
