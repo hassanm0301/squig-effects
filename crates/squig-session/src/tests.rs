@@ -291,9 +291,11 @@ fn explains_repos_that_do_not_open() {
     bench.send(json!({"action": "openRepo", "id": "closed"}));
     let error = &bench.view(Section::Repo)["error"]["text"];
     assert_eq!(error, crate::text::REPO_FORBIDDEN);
+    assert_eq!(bench.view(Section::Repo)["refused"], true);
     bench.send(json!({"action": "openRepo", "id": "quietroom"}));
     let error = &bench.view(Section::Repo)["error"]["text"];
     assert_eq!(error, crate::text::REPO_OFFLINE);
+    assert_eq!(bench.view(Section::Repo)["refused"], false);
     bench.open_sample();
     assert_eq!(bench.view(Section::Repo)["error"], Value::Null);
 }

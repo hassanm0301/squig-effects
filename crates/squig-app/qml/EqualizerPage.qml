@@ -39,6 +39,9 @@ Item {
         contentWidth: availableWidth
         // Fills the page, and scrolls if a small window has no room for everything.
         contentHeight: Math.max(page.height, column.implicitHeight + 2 * column.y)
+        // In a small window the panel for listening is below the bands.
+        onContentHeightChanged: if (App.listening)
+            (contentItem as Flickable).contentY = contentHeight - page.height
 
         ColumnLayout {
             id: column

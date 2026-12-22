@@ -63,8 +63,8 @@ ColumnLayout {
         Layout.leftMargin: Kirigami.Units.smallSpacing
         Layout.rightMargin: Kirigami.Units.smallSpacing
         Layout.bottomMargin: Kirigami.Units.smallSpacing
-        enabled: App.models.count > 0
-        placeholderText: App.models.count > 0 ? qsTr("Search %1 models").arg(App.models.count) : qsTr("Search")
+        enabled: App.models.count > 0 && !App.repo.loading && !App.repo.error
+        placeholderText: enabled ? qsTr("Search %1 models").arg(App.models.count) : qsTr("Search")
         autoAccept: false
         onTextChanged: if (text !== App.models.search) App.send("search", { "text": text })
         Keys.onDownPressed: list.forceActiveFocus()
@@ -197,7 +197,7 @@ ColumnLayout {
                 icon.name: App.repo.error ? "network-disconnect-symbolic" : "audio-headphones-symbolic"
                 text: App.repo.error ? qsTr("This repo cannot be opened") : App.repo.name ? qsTr("No model found") : qsTr("No repo chosen")
                 explanation: App.repo.error ? App.sentence(App.repo.error) : App.repo.name ? qsTr("Try fewer letters.") : qsTr("Choose a repo to see its headphones and earphones.")
-                helpfulAction: App.repo.error ? retry : App.repo.name ? null : choose
+                helpfulAction: App.repo.refused ? website : App.repo.error ? retry : App.repo.name ? null : choose
             }
 
             Kirigami.Action {
@@ -205,6 +205,12 @@ ColumnLayout {
                 icon.name: "view-refresh-symbolic"
                 text: qsTr("Try Again")
                 onTriggered: App.send("reload")
+            }
+            Kirigami.Action {
+                id: website
+                icon.name: "globe"
+                text: qsTr("Open the Website")
+                onTriggered: App.openLink(App.repo.url)
             }
             Kirigami.Action {
                 id: choose

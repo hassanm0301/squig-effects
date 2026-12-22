@@ -186,13 +186,16 @@ impl Session {
         let opening = self.sites.opening.as_ref();
         let open = self.sites.repo.as_ref();
         let repo = opening.map(|o| &o.repo).or(open.map(|o| &o.repo));
+        let error = opening.and_then(|o| o.error.as_ref());
         json!({
             "id": repo.map(|r| &r.id),
             "name": repo.map(|r| &r.name),
             "kind": repo.map(|r| &r.kind),
             "url": repo.map(|r| &r.url),
             "loading": opening.is_some_and(|o| o.error.is_none()),
-            "error": opening.and_then(|o| o.error.as_ref()),
+            "error": error,
+            // Asking again does not help then.
+            "refused": error.is_some_and(|e| e.text == crate::text::REPO_FORBIDDEN),
             "rig": open.and_then(|o| o.config.rig.as_ref()),
         })
     }
