@@ -40,7 +40,6 @@ Kirigami.Dialog {
     component Reset: Controls.Button {
         icon.name: "edit-reset-symbolic"
         display: Controls.Button.IconOnly
-        text: qsTr("Reset")
 
         Controls.ToolTip.visible: hovered
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -80,6 +79,7 @@ Kirigami.Dialog {
             onEdited: number => dialog.change({ "freq": number })
         }
         Reset {
+            text: qsTr("Reset the frequency")
             onClicked: dialog.change({ "freq": 1000 })
         }
 
@@ -98,6 +98,7 @@ Kirigami.Dialog {
             onEdited: number => dialog.change({ "gain": number })
         }
         Reset {
+            text: qsTr("Reset the gain")
             onClicked: dialog.change({ "gain": 0 })
         }
 
@@ -115,6 +116,7 @@ Kirigami.Dialog {
             onEdited: number => dialog.change({ "q": number })
         }
         Reset {
+            text: qsTr("Reset the quality")
             onClicked: dialog.change({ "q": 1 })
         }
 

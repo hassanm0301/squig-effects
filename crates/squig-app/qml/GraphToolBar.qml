@@ -74,6 +74,7 @@ RowLayout {
 
             x: parent.width - width
             y: parent.height
+            focus: true
             closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutsideParent
 
             Kirigami.FormLayout {

@@ -21,7 +21,7 @@ run() {
 }
 
 size=${1:-1200x800}
-checks=(interface graph)
+checks=(interface graph keyboard)
 declare -A running
 for check in "${checks[@]}"; do
   run "$check" &
