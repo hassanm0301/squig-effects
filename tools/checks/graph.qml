@@ -231,6 +231,28 @@ Driver {
                 press("Stop");
                 expect(!App.sound.playing, "it does not stop");
             }
-        }
+        },
+        {
+            "name": "look for a model without a measurement",
+            "run": () => {
+                keyClick("1", Qt.ControlModifier);
+                keyClick("f", Qt.ControlModifier);
+                keyClick("a", Qt.ControlModifier);
+                write("teapot");
+            }
+        },
+        { "name": "show it", "ready": () => App.models.rows.length === 1 && control("Tanuki Teapot"), "run": () => press("Tanuki Teapot") },
+        {
+            "name": "it can only be tried again",
+            "ready": () => row("Tanuki Teapot")?.error && control("Try again"),
+            "run": () => {
+                const buttons = control("Try again").parent;
+                expect(!control("Equalize", buttons).enabled, "a model without a curve can be equalized");
+                expect(!control("Use as a baseline", buttons).enabled, "a model without a curve can be the baseline");
+                press("Try again");
+            }
+        },
+        { "name": "remove it", "ready": () => row("Tanuki Teapot").error, "run": () => click(control("Remove from the graph", control("Try again").parent)) },
+        { "name": "it is gone", "ready": () => !row("Tanuki Teapot"), "run": () => {} }
     ]
 }

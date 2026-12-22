@@ -11,6 +11,8 @@ Kirigami.AbstractApplicationHeader {
     id: footer
 
     required property int shown
+    /// The first headphone with a curve.
+    readonly property var first: App.equalizer.phones.find(phone => !phone.failed)
 
     position: Controls.ToolBar.Footer
     // The separator of the usual background fills the whole bar when the bar is at the bottom.
@@ -188,11 +190,11 @@ Kirigami.AbstractApplicationHeader {
         }
         Controls.Button {
             visible: footer.shown === 0
-            enabled: App.equalizer.phones.length > 0
+            enabled: footer.first !== undefined
             highlighted: true
             icon.name: "view-media-equalizer"
             text: qsTr("Equalize")
-            onClicked: App.send("equalize", { "key": App.equalizer.phones[0].key })
+            onClicked: App.send("equalize", { "key": footer.first.key })
         }
     }
 }

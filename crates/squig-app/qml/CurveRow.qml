@@ -115,11 +115,13 @@ Controls.Control {
             }
             RowButton {
                 visible: control.isPhone
+                enabled: !control.row.error
                 icon.name: "view-media-equalizer"
                 text: qsTr("Equalize")
                 onClicked: control.change("equalize")
             }
             RowButton {
+                enabled: !control.row.error
                 icon.name: "format-align-vertical-center"
                 text: qsTr("Use as a baseline")
                 checkable: true
@@ -143,6 +145,7 @@ Controls.Control {
             }
             RowButton {
                 visible: (control.row.saveAs ?? null) !== null
+                enabled: !control.row.error
                 icon.name: "document-save-symbolic"
                 text: qsTr("Save as a text file")
                 onClicked: control.save()

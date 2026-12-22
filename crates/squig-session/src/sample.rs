@@ -96,8 +96,8 @@ fn page(path: &str) -> Option<String> {
         "/" => Some(r#"<script src="config.js"></script>"#.to_owned()),
         "/config.js" => Some(CONFIG.to_owned()),
         "/data/phone_book.json" => Some(PHONE_BOOK.to_owned()),
-        // One model has a measurement of the left side only.
-        "/data/Mini R.txt" => None,
+        // One model has a measurement of the left side only, and one has none.
+        "/data/Mini R.txt" | "/data/Teapot L.txt" | "/data/Teapot R.txt" => None,
         _ => measurement(file.strip_suffix(".txt")?),
     }
 }

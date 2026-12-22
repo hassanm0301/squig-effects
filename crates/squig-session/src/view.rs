@@ -468,7 +468,7 @@ impl Session {
         let phones: Vec<Value> = self
             .graph
             .phones()
-            .map(|item| json!({"key": item.key, "name": item.name}))
+            .map(|item| json!({"key": item.key, "name": item.name, "failed": !error(item).is_null()}))
             .collect();
         let Some(editor) = &self.editor else {
             return json!({"open": false, "phones": phones, "maxBands": MAX_BANDS});
