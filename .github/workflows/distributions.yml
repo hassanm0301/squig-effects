@@ -37,13 +37,17 @@ jobs:
       - name: Prepare the container
         run: |
           if command -v pacman; then pacman -Syu --noconfirm sudo noto-fonts
-          elif command -v dnf; then dnf install -y sudo google-noto-sans-fonts
+          elif command -v dnf; then
+            dnf install -y sudo google-noto-sans-fonts
+            # Its answer to an empty line is no.
+            echo "assumeyes=True" >>/etc/dnf/dnf.conf
           else apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y sudo fonts-noto-core; fi
       - uses: actions/checkout@v4
       - name: Install the packages of the README
         run: |
           tools/checks/readme.sh "${{ matrix.steps }}" | tee /tmp/packages.sh
-          yes | DEBIAN_FRONTEND=noninteractive sudo -E bash -e /tmp/packages.sh
+          # An empty line takes what is suggested.
+          yes "" | DEBIAN_FRONTEND=noninteractive sudo -E bash -e /tmp/packages.sh
         shell: bash -e {0}
       - run: tools/install.sh
       - name: Start it
