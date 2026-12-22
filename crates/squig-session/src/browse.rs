@@ -309,6 +309,20 @@ impl Session {
         }
     }
 
+    /// A link that shows the same curves on the open repo's website.
+    pub(crate) fn share_link(&self) -> Option<String> {
+        let repo = self.sites.repo.as_ref()?;
+        let items = self.graph.items.iter();
+        let names: Vec<String> = items
+            .filter(|item| item.repo.repo.id == repo.repo.id)
+            .map(|item| match item.variant() {
+                Some(variant) => variant.file.clone(),
+                None => format!("{} Target", item.name),
+            })
+            .collect();
+        Some(squig_repo::share::create(&repo.repo.url, &names, None))
+    }
+
     /// Shows a model instead of the others, or together with them.
     pub(crate) fn show_phone(&mut self, index: usize, add: bool) {
         let Some((repo, phone)) = self.sites.phone(index) else {

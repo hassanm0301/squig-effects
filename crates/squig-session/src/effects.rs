@@ -47,7 +47,7 @@ pub struct Effects {
 }
 
 impl Effects {
-    /// Without EasyEffects, for sample data, every request is ignored.
+    /// Without EasyEffects every request is ignored. Sample data shows it as running.
     pub fn new(easyeffects: Option<EasyEffects>) -> Self {
         let sender = easyeffects.map(|easyeffects| {
             let (sender, receiver) = channel::<Work>();
@@ -59,9 +59,17 @@ impl Effects {
             });
             sender
         });
+        let condition = match sender {
+            Some(_) => Condition::Unknown,
+            None => Condition::Running {
+                version: "8.3.3".to_owned(),
+                bypassed: false,
+                preset: "Evening".to_owned(),
+            },
+        };
         Self {
             sender,
-            condition: Condition::Unknown,
+            condition,
             busy: None,
             asking: false,
             previewing: false,

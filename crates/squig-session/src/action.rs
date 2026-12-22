@@ -5,6 +5,7 @@ use crate::editor::BandChange;
 use crate::graph::{Key, Sample, Side};
 use serde::Deserialize;
 use squig_core::plot::{Scale, Zoom};
+use squig_library::WindowSettings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -57,12 +58,7 @@ pub enum Action {
     },
     Quit,
     /// Remembers the size of the window and its parts.
-    Window {
-        width: u32,
-        height: u32,
-        sidebar: u32,
-        graph: u32,
-    },
+    Window(WindowSettings),
     OpenLink {
         link: String,
     },
@@ -142,6 +138,9 @@ pub enum Action {
         top: f64,
         width: f64,
         height: f64,
+        /// Room that a number below the graph needs.
+        #[serde(default)]
+        label: f64,
     },
     Zoom {
         zoom: Zoom,

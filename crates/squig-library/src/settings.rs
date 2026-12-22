@@ -73,6 +73,7 @@ pub struct WindowSettings {
     pub height: u32,
     /// Width of the list on the left.
     pub sidebar: u32,
+    pub sidebar_hidden: bool,
     /// Height of the graph.
     pub graph: u32,
 }
@@ -83,6 +84,7 @@ impl Default for WindowSettings {
             width: 1200,
             height: 800,
             sidebar: 320,
+            sidebar_hidden: false,
             graph: 340,
         }
     }

@@ -362,6 +362,8 @@ pub struct Graph {
     pub baseline: Option<Key>,
     /// Left, top, width and height of the plot in pixels.
     pub area: [f64; 4],
+    /// Room that a number below the graph needs.
+    pub label_width: f64,
     pub zoom: Zoom,
     /// The lines as they were last drawn.
     pub lines: Vec<Line>,
@@ -501,9 +503,19 @@ pub struct Axes {
 }
 
 impl Axes {
-    pub fn new(plot: &Plot) -> Self {
+    /// `label_width` is the room that a frequency needs. Labels that would touch others are left out.
+    pub fn new(plot: &Plot, label_width: f64) -> Self {
+        let mut x = plot.frequency_ticks();
+        let mut taken: Vec<f64> = x.iter().filter(|t| t.major).map(|t| t.at).collect();
+        for tick in x.iter_mut().filter(|t| !t.major) {
+            if taken.iter().all(|at| (at - tick.at).abs() >= label_width) {
+                taken.push(tick.at);
+            } else {
+                tick.label.clear();
+            }
+        }
         Self {
-            x: plot.frequency_ticks(),
+            x,
             y: plot.level_ticks(),
         }
     }

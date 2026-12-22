@@ -80,7 +80,9 @@ impl Session {
         views.set(Section::Status, &self.status_view());
         views.set(Section::Repos, &self.repos_view());
         views.set(Section::Repo, &self.repo_view());
-        if std::mem::take(&mut self.sites.models_changed) || views.known.is_empty() {
+        if std::mem::take(&mut self.sites.models_changed)
+            || !views.known.contains_key(&Section::Models)
+        {
             views.set(Section::Models, &self.models_view());
         }
         views.set(Section::Curves, &self.curves_view());
@@ -147,13 +149,18 @@ impl Session {
                 })
             })
             .collect();
+        let custom: Vec<Value> = all
+            .iter()
+            .filter(|repo| is_custom(repo))
+            .map(|repo| json!({"id": repo.id, "name": repo.name, "url": repo.url}))
+            .collect();
         json!({
             "rows": rows,
             "kinds": kinds,
             "kind": kind,
             "loading": self.sites.list_state == ListState::Loading,
             "error": self.sites.list_error,
-            "custom": self.settings.custom_repos,
+            "custom": custom,
         })
     }
 
@@ -249,7 +256,7 @@ impl Session {
                 .map(|(index, _)| index)
                 .collect()
         });
-        json!({"rows": rows, "shown": shown})
+        json!({"rows": rows, "shown": shown, "link": self.share_link()})
     }
 
     fn item_row(&self, item: &Item) -> Value {
@@ -327,7 +334,7 @@ impl Session {
         let points = is_equalizer.then(|| self.points(&plot)).flatten();
         json!({
             "area": self.graph.area,
-            "axes": Axes::new(&plot),
+            "axes": Axes::new(&plot, self.graph.label_width),
             "lines": self.graph.lines,
             "points": points.unwrap_or_default(),
             "zoom": look.zoom,
@@ -341,6 +348,7 @@ impl Session {
             "smoothing": look.smoothing,
             "sampleRate": self.settings.graph.sample_rate,
             "baseline": baseline,
+            "baselineKey": self.graph.baseline,
         })
     }
 

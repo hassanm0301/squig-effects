@@ -358,18 +358,7 @@ impl Session {
                     self.quit = true;
                 }
             }
-            Action::Window {
-                width,
-                height,
-                sidebar,
-                graph,
-            } => {
-                let window = squig_library::WindowSettings {
-                    width,
-                    height,
-                    sidebar,
-                    graph,
-                };
+            Action::Window(window) => {
                 if self.settings.window != window {
                     self.settings.window = window;
                     self.save_settings();
@@ -403,7 +392,11 @@ impl Session {
                 top,
                 width,
                 height,
-            } => self.graph.area = [left, top, width, height],
+                label,
+            } => {
+                self.graph.area = [left, top, width, height];
+                self.graph.label_width = label;
+            }
             Action::Zoom { zoom } => self.graph.zoom = zoom,
             Action::Scale { scale } => {
                 self.settings.graph.scale = scale;
