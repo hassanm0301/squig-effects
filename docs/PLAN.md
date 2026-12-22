@@ -57,13 +57,16 @@ several entries. A database's **ID** is its host and path in lower case, with th
 
 | Engine | Detect | Phone book | Measurements | Targets |
 | --- | --- | --- | --- | --- |
-| CrinGraph and forks | page loads a `config*.js` that sets `DIR` | `PHONE_BOOK`, else `DIR + phone_book.json` | `DIR + "{file} {channel}{sample}.txt"` | `DIR + "targets/{name} Target.txt"` |
+| CrinGraph and forks | page loads a `config*.js` that sets `DIR` | `PHONE_BOOK`, else `DIR + phone_book.json` | `DIR + "{file} {channel}{sample}.txt"` | `{name} Target.txt` in `DIR` or `DIR + "targets/"` |
 | modernGraphTool | config contains `const CONFIG =` with `PATH` | `PATH.PHONE_BOOK` | `PATH.PHONE_MEASUREMENT + "/{file} {channel}.txt"` | `PATH.TARGET_MEASUREMENT + "/..."` |
 
+- Targets: older versions of the site keep them in `DIR`, newer ones in `DIR + "targets/"`. Look in `targets/` first when the
+  config has `default_DF_name` or `preference_bounds_name`, otherwise in `DIR` first, then in the other.
 - Config file: the first script on the page whose name matches `config[^/]*\.js`. Paths resolve against the
   database URL. Strip query strings such as `?cachebust` when building the cache key only.
 - Configs are JavaScript. Parse them with `oxc_parser` and read only literal values (strings, numbers, booleans,
-  arrays, objects). Never evaluate them. A value that is not a literal counts as missing.
+  arrays, objects). Never evaluate them. A value that is not a literal counts as missing, except a list of names
+  followed by `.sort(...)`, which is sorted by name.
 - Values to read: `DIR`, `PHONE_BOOK`, `default_channels`, `num_samples`, `scale_smoothing`,
   `default_normalization`, `default_norm_db`, `default_norm_hz`, `max_channel_imbalance`, `default_y_scale`,
   `init_phones`, `targets`, `tiltableTargets`, `compTargets`, `default_DF_name`, `default_bass_shelf`, `default_tilt`,
@@ -73,8 +76,8 @@ several entries. A database's **ID** is its host and path in lower case, with th
 - Defaults when missing: `data/`, `["L","R"]`, 1 sample, smoothing scale 1, dB normalisation at 60, 500 Hz,
   imbalance 5, 40 dB scale, no targets, no bounds.
 
-Sampling one measurement per database: 142 of 150 worked with CrinGraph rules, four are modernGraphTool,
-three (`graph.hangout.audio`) answer 403, and `lab/hana` lists files that return 404. **[verified]**
+Opening one model per database: 142 of 151 worked with CrinGraph rules and four with modernGraphTool's. The other five
+and all oddities are explained in `docs/REPO_NOTES.md`. **[verified]**
 
 ### 2.3 Phone book
 
@@ -83,6 +86,7 @@ An array of brands `{ name, suffix?, phones: [...] }`. A phone is a string (its 
 - `name`; `file` (string or array, defaults to `name`); `collab`.
 - With an array of files, variant labels come from `suffix` (array, joined to the name) or `prefix` (removed from the
   start of each file name). Otherwise the file name is the label.
+- modernGraphTool phones may have `variants` and their own number of `samples`.
 - Optional `reviewScore`, `reviewLink`, `shopLink`, `price`. Ignore unknown keys, including the misspellings
   seen in the wild (`Sufix`, `suffixes`, `reivaiewScore`). Accept a UTF-8 BOM. Skip a malformed phone, keep the rest.
 
@@ -116,7 +120,8 @@ An array of brands `{ name, suffix?, phones: [...] }`. A phone is a string (its 
 Split at the first `?`. Match the page to a known database, or add it as a custom repo. Percent-decode `share`, split on
 commas, and turn underscores into spaces. Because real names may contain underscores, compare names after making the
 same change to both sides. Items ending in ` Target` are targets. `Custom Tilt` uses the `bass`, `tilt`, `treble` and
-`ear` parameters. Unknown items are reported and skipped. Creating links does the reverse.
+`ear` parameters. Unknown items are reported and skipped. Creating links does the reverse. Newer sites also write
+`share=b62_...`, the same list packed in base 62. Read both, write the plain form.
 
 ## 3. Graph and EQ maths
 

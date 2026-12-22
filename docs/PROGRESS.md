@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: **2**. The specification is in [PLAN.md](PLAN.md).
+Current phase: **3**. The specification is in [PLAN.md](PLAN.md).
 
 ## Phase 1: foundation and core maths — done
 
@@ -22,3 +22,20 @@ Notes:
 - `squig-session` was added to the list of crates. It holds the app's behaviour without Qt, so it can be tested.
 - `Measurement` files with several samples: the imbalance check compares the averages of each side. The website
   compares the first two samples of the left side there, which looks like an oversight.
+
+## Phase 2: repos — done
+
+Exit check, 2026-12-22:
+
+| Check | Result |
+| --- | --- |
+| Survey succeeds for at least 145 databases | pass: 146 of 151, run twice (the limit). Do not run it again |
+| Every failure is explained | pass: [REPO_NOTES.md](REPO_NOTES.md) |
+| First target loads | 143 of 146. The other three databases never uploaded theirs |
+
+Notes:
+
+- **The specification was wrong about targets.** Most databases keep them next to the measurements, not in `targets/`. The
+  first survey showed 113 missing targets. Section 2.2 is corrected.
+- A 403 is reported even when an older copy is in the cache. A 404 is remembered for a day.
+- `squig-library` already has the atomic file writes, because the cache uses them.
