@@ -1,0 +1,64 @@
+# Follows the steps of README.md on every distribution that it names.
+name: Distributions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - Cargo.lock
+      - tools/install.sh
+      - .github/workflows/distributions.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distributions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Arch Linux, image: "archlinux:latest", steps: "Arch Linux:" }
+          - { name: Fedora, image: "fedora:latest", steps: "Fedora:" }
+          - { name: Debian, image: "debian:testing", steps: "Debian and Ubuntu:" }
+          - { name: Ubuntu, image: "ubuntu:rolling", steps: "Debian and Ubuntu:" }
+    name: ${{ matrix.name }}
+    container: ${{ matrix.image }}
+    steps:
+      # A container has less than a desktop: no sudo, no package lists and no fonts.
+      - name: Prepare the container
+        run: |
+          if command -v pacman; then pacman -Syu --noconfirm sudo noto-fonts
+          elif command -v dnf; then dnf install -y sudo google-noto-sans-fonts
+          else apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y sudo fonts-noto-core; fi
+      - uses: actions/checkout@v4
+      - name: Install the packages of the README
+        run: |
+          tools/checks/readme.sh "${{ matrix.steps }}" | tee /tmp/packages.sh
+          yes | DEBIAN_FRONTEND=noninteractive sudo -E bash -e /tmp/packages.sh
+        shell: bash -e {0}
+      - run: tools/install.sh
+      - name: Start it
+        run: |
+          ~/.local/bin/squig-effects --version
+          QT_QPA_PLATFORM=offscreen easyeffects --version
+          mkdir pictures
+          for page in browse equalizer library; do
+            QT_QPA_PLATFORM=offscreen ~/.local/bin/squig-effects --size 1200x800 --screenshot $page pictures/$page.png
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: pictures
+          retention-days: 5
+      - run: cargo test --workspace --locked
+      - run: tools/checks/interface.sh
+      - run: tools/checks/interface.sh 800x560
