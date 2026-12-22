@@ -91,6 +91,11 @@ Driver {
         expect(missed.length === 0, `Tab does not reach ${missed.map(nameOf).join(", ")}`);
     }
 
+    /// Something opened with this control, and its animation is over.
+    function opened(text: string): bool {
+        return waited >= 500 && control(text, window.everything);
+    }
+
     function closed(): bool {
         return !control("Cancel", window.everything) && !control("Close", window.everything);
     }
@@ -99,7 +104,7 @@ Driver {
         { "name": "wait for curves", "ready": () => App.curves.rows.length > 1 && !App.curves.rows.some(row => row.loading), "run": () => App.send("toggleTarget", { "name": "Diffuse Field" }) },
         { "name": "browse", "ready": () => App.targets.adjust !== null, "run": () => look("browse", ["Equalize", "Display", "Effects", "Browse", "Library"]) },
         { "name": "open display", "run": () => press("Display") },
-        { "name": "display", "ready": () => control("Preference bounds", window.everything), "run": () => {
+        { "name": "display", "ready": () => opened("Preference bounds"), "run": () => {
             look("display", ["Height", "Normalise", "Smoothing", "Names on the curves", "Preference bounds"]);
             keyClick(Qt.Key_Escape);
         } },
@@ -109,12 +114,12 @@ Driver {
             look("equalizer", ["Save", "Settings of band 1", "AutoEQ…"]);
             press("AutoEQ…");
         } },
-        { "name": "autoeq", "ready": () => control("Cancel", window.everything), "run": () => {
+        { "name": "autoeq", "ready": () => opened("Cancel"), "run": () => {
             look("autoeq", ["Cancel"], ["Settings of band 1", "Library"]);
             keyClick(Qt.Key_Escape);
         } },
         { "name": "open a band", "ready": closed, "run": () => press("Settings of band 2") },
-        { "name": "band", "ready": () => control("Quality"), "run": () => {
+        { "name": "band", "ready": () => opened("Quality"), "run": () => {
             look("band", ["Type", "Frequency", "Reset the frequency", "Gain", "Reset the gain", "Quality", "Reset the quality", "Enabled"], ["Settings of band 1", "Library"]);
             keyClick(Qt.Key_Escape);
         } },
@@ -122,7 +127,7 @@ Driver {
             App.send("saveEq");
             App.send("prepareApply");
         } },
-        { "name": "apply", "ready": () => App.apply && control("Cancel", window.everything), "run": () => {
+        { "name": "apply", "ready": () => App.apply && opened("Cancel"), "run": () => {
             look("apply", ["Cancel"], ["Settings of band 1", "Library"]);
             keyClick(Qt.Key_Escape);
         } },

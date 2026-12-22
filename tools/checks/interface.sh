@@ -10,7 +10,8 @@ trap 'rm -rf "$folder"' EXIT
 
 run() {
   local log="$folder/$1.log"
-  env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 TMPDIR="$folder" \
+  # Without the settings of this computer, so that the result is the same everywhere.
+  env -i HOME="$folder" PATH="$PATH" LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 TMPDIR="$folder" \
     timeout 100 target/debug/squig-effects --sample --size "$size" \
     --script "$PWD/tools/checks/$1.qml" >"$log" 2>&1 || true
   # Mistakes in QML show up as warnings and do not stop the app.
