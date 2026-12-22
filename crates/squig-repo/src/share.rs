@@ -6,7 +6,7 @@ use crate::error::RepoError;
 use crate::phonebook::PhoneBook;
 use crate::site::{Repo, page_address};
 use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
-use squig_core::tilt::Tilt;
+use squig_core::customize::{BASS, EAR, TILT, TREBLE, Values};
 use url::Url;
 
 pub const CUSTOM_TILT: &str = "Custom Tilt";
@@ -19,7 +19,8 @@ pub struct ShareLink {
     pub page: Url,
     /// Names as written, with spaces instead of underscores.
     names: Vec<String>,
-    pub tilt: Option<Tilt>,
+    /// Adjustments of the target, if the link has any.
+    pub adjustments: Option<Values>,
 }
 
 /// What a link refers to in an opened repo.
@@ -29,7 +30,8 @@ pub struct Resolved {
     pub files: Vec<String>,
     /// Target names without the word "Target".
     pub targets: Vec<String>,
-    pub tilt: Option<Tilt>,
+    /// Adjustments of the target, if the link has any.
+    pub adjustments: Option<Values>,
     pub unknown: Vec<String>,
 }
 
@@ -64,13 +66,17 @@ impl ShareLink {
                 .ok()
                 .filter(|n| n.is_finite())
         };
-        let tilt = names.iter().any(|n| n == CUSTOM_TILT).then(|| Tilt {
-            tilt: number("tilt").unwrap_or(0.0),
-            bass: number("bass").unwrap_or(0.0),
-            ear: number("ear").unwrap_or(0.0),
-            treble: number("treble").unwrap_or(0.0),
+        let gains = [TILT, BASS, TREBLE, EAR].map(|id| (id.to_owned(), number(id)));
+        let adjustments = gains.iter().any(|(_, gain)| gain.is_some()).then(|| {
+            let set = gains.into_iter();
+            set.filter_map(|(id, gain)| Some((id, gain.filter(|g| *g != 0.0)?)))
+                .collect()
         });
-        Ok(Self { page, names, tilt })
+        Ok(Self {
+            page,
+            names,
+            adjustments,
+        })
     }
 
     /// The names that a site shows first, as if they came from a link.
@@ -78,7 +84,7 @@ impl ShareLink {
         Self {
             page,
             names: config.initial.iter().map(|n| n.replace('_', " ")).collect(),
-            tilt: None,
+            adjustments: None,
         }
     }
 
@@ -111,7 +117,7 @@ impl ShareLink {
         };
 
         let mut resolved = Resolved {
-            tilt: self.tilt,
+            adjustments: self.adjustments.clone(),
             ..Resolved::default()
         };
         let mut rest = self.names.as_slice();
@@ -148,6 +154,14 @@ impl ShareLink {
             };
             rest = &rest[used..];
         }
+        // *Custom tilt* means the target next to it that can be adjusted. Alone it means the site's own one.
+        let is_adjustable = |name: &String| config.customizer.start(name).is_some();
+        if self.names.iter().any(|n| n == CUSTOM_TILT)
+            && !resolved.targets.iter().any(is_adjustable)
+            && let Some(base) = config.diffuse_field.as_ref().filter(|n| is_adjustable(n))
+        {
+            resolved.targets.insert(0, base.clone());
+        }
         resolved
     }
 }
@@ -171,9 +185,9 @@ const ESCAPED: &AsciiSet = &CONTROLS
     .add(b'+');
 
 /// Makes a link that the website understands. `names` are file names, targets with " Target".
-pub fn create(page: &Url, names: &[String], tilt: Option<Tilt>) -> String {
+pub fn create(page: &Url, names: &[String], adjustments: Option<&Values>) -> String {
     let mut names = names.to_vec();
-    if tilt.is_some() {
+    if adjustments.is_some() {
         names.push(CUSTOM_TILT.to_owned());
     }
     if names.is_empty() {
@@ -181,16 +195,12 @@ pub fn create(page: &Url, names: &[String], tilt: Option<Tilt>) -> String {
     }
     let share = names.join(",").replace(' ', "_");
     let mut link = format!("{page}?share={}", utf8_percent_encode(&share, ESCAPED));
-    if let Some(Tilt {
-        tilt,
-        bass,
-        ear,
-        treble,
-    }) = tilt
-    {
-        link.push_str(&format!(
-            "&bass={bass}&tilt={tilt}&treble={treble}&ear={ear}"
-        ));
+    if let Some(values) = adjustments {
+        // The website expects all four in this order.
+        for id in [BASS, TILT, TREBLE, EAR] {
+            let gain = values.get(id).copied().unwrap_or(0.0);
+            link.push_str(&format!("&{id}={gain}"));
+        }
     }
     link
 }
@@ -230,14 +240,21 @@ mod tests {
     use super::*;
     use crate::config::TargetGroup;
     use proptest::prelude::*;
+    use squig_core::customize::{Customizer, values};
 
     fn config() -> RepoConfig {
         let targets = vec![TargetGroup {
             name: "N".into(),
             targets: vec!["5128 DF".into(), "∆ JM_1".into()],
         }];
+        let adjustable = ["5128 DF", "∆ JM_1"].map(|name| (name.to_owned(), Values::new()));
         RepoConfig {
             targets,
+            customizer: Customizer {
+                targets: adjustable.into(),
+                ..Customizer::default()
+            },
+            diffuse_field: Some("5128 DF".into()),
             ..RepoConfig::default()
         }
     }
@@ -294,15 +311,16 @@ mod tests {
         let link = "https://a.org/?share=Under_score,Custom_Tilt&bass=6&tilt=-0.8&treble=1&ear=-2";
         let resolved = resolve(link);
         assert_eq!(
-            resolved.tilt,
-            Some(Tilt {
-                tilt: -0.8,
-                bass: 6.0,
-                ear: -2.0,
-                treble: 1.0
-            })
+            resolved.adjustments,
+            Some(values(&[
+                (TILT, -0.8),
+                (BASS, 6.0),
+                (EAR, -2.0),
+                (TREBLE, 1.0)
+            ]))
         );
         assert!(resolved.unknown.is_empty());
+        assert_eq!(resolved.targets, ["5128 DF"]);
     }
 
     #[test]
@@ -329,16 +347,13 @@ mod tests {
     #[test]
     fn created_links_can_be_read() {
         let page = Url::parse("https://a.org/").unwrap();
-        let tilt = Tilt {
-            tilt: -0.8,
-            bass: 6.0,
-            ear: 0.0,
-            treble: 0.0,
-        };
+        let values = values(&[(TILT, -0.8), (BASS, 6.0)]);
         let names = ["Under_score".to_owned(), "∆ JM_1 Target".to_owned()];
-        let resolved = resolve(&create(&page, &names, Some(tilt)));
-        assert_eq!((resolved.files.len(), resolved.targets.len()), (1, 1));
-        assert_eq!(resolved.tilt, Some(tilt));
+        let resolved = resolve(&create(&page, &names, Some(&values)));
+        assert_eq!(resolved.files.len(), 1);
+        // The adjusted target is not mistaken for the site's own one.
+        assert_eq!(resolved.targets, ["∆ JM_1"]);
+        assert_eq!(resolved.adjustments, Some(values));
     }
 
     #[test]

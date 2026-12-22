@@ -137,18 +137,26 @@ impl OpenRepo {
         })
     }
 
-    /// Loads the preference bounds, which are relative to the diffuse-field target.
-    pub fn load_bounds(&self, http: &Http) -> Result<Loaded, RepoError> {
+    /// Loads the preference bounds around a target. The files are relative to it.
+    pub fn load_bounds(&self, http: &Http, target: &str) -> Result<Loaded, RepoError> {
         let bounds = self
             .config
             .bounds
             .as_ref()
             .ok_or_else(|| RepoError::NotFound("preference bounds".to_owned()))?;
-        self.load_sides(
+        let mut loaded = self.load_sides(
             http,
             &bounds.folder,
             &[(bounds.name.clone(), String::new())],
-        )
+        )?;
+        let base = self.load_target(http, target)?;
+        loaded.stale |= base.stale;
+        let base = base.channels.first().and_then(|c| c.samples.first());
+        let samples = loaded.channels.iter_mut().flat_map(|c| &mut c.samples);
+        for (curve, base) in samples.zip(base.into_iter().cycle()) {
+            *curve = curve.plus(base);
+        }
+        Ok(loaded)
     }
 
     fn load_sides(

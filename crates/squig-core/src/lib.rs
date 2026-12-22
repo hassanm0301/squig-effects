@@ -8,6 +8,7 @@ pub mod apo;
 pub mod autoeq;
 pub mod color;
 pub mod curve;
+pub mod customize;
 pub mod filter;
 pub mod grid;
 pub mod labels;
@@ -15,7 +16,6 @@ pub mod measurement;
 pub mod normalize;
 pub mod plot;
 pub mod smooth;
-pub mod tilt;
 
 pub use curve::Curve;
 pub use filter::{Band, FilterKind};

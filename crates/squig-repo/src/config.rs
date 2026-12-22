@@ -13,8 +13,8 @@ use oxc_parser::Parser;
 use oxc_span::SourceType;
 use serde_json::{Map, Value};
 use squig_core::Normalization;
+use squig_core::customize::{self, BASS, Control, Customizer, EAR, Preset, Shape, TILT, TREBLE, Values};
 use squig_core::plot::Scale;
-use squig_core::tilt::Tilt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
@@ -54,14 +54,14 @@ pub struct RepoConfig {
     /// Models and targets that the site shows first. Targets end in " Target".
     pub initial: Vec<String>,
     pub targets: Vec<TargetGroup>,
-    pub tiltable: Vec<String>,
+    /// The targets that can be adjusted, such as *Custom tilt* on the website.
+    pub customizer: Customizer,
+    /// Whether an adjusted target without its adjustments becomes the baseline.
+    pub plain_baseline: bool,
+    /// Targets that can be subtracted from a measurement.
     pub compensations: Vec<String>,
-    /// Diffuse-field target that *Custom tilt* starts from.
     pub diffuse_field: Option<String>,
-    pub tilt: Tilt,
     pub bounds: Option<Bounds>,
-    /// Whether measurements are relative to the diffuse field when it is tilted.
-    pub tilt_baseline: bool,
     /// The site's description of its measurement rig, if it has one.
     pub rig: Option<String>,
 }
@@ -81,12 +81,11 @@ impl Default for RepoConfig {
             scale: Scale::Db40,
             initial: Vec::new(),
             targets: Vec::new(),
-            tiltable: Vec::new(),
+            customizer: Customizer::default(),
+            plain_baseline: false,
             compensations: Vec::new(),
             diffuse_field: None,
-            tilt: Tilt::default(),
             bounds: None,
-            tilt_baseline: false,
             rig: None,
         }
     }
@@ -145,19 +144,31 @@ impl RepoConfig {
             .unwrap_or_default();
         config.initial = values.get("init_phones").map(strings).unwrap_or_default();
         config.targets = values.get("targets").map(target_groups).unwrap_or_default();
-        config.tiltable = values
-            .get("tiltableTargets")
-            .map(strings)
-            .unwrap_or_default();
         config.compensations = values.get("compTargets").map(strings).unwrap_or_default();
         config.diffuse_field = text("default_DF_name").filter(|n| !n.trim().is_empty());
-        config.tilt = Tilt {
-            tilt: number("default_tilt").unwrap_or(0.0),
-            bass: number("default_bass_shelf").unwrap_or(0.0),
-            ear: number("default_ear").unwrap_or(0.0),
-            treble: number("default_treble").unwrap_or(0.0),
-        };
-        config.tilt_baseline = values
+        if let Some(base) = &config.diffuse_field {
+            let mut names = values
+                .get("tiltableTargets")
+                .map(strings)
+                .unwrap_or_default();
+            // The first versions could only adjust this one.
+            if names.is_empty() {
+                names.push(base.clone());
+            }
+            let start = customize::values(&[
+                (TILT, number("default_tilt").unwrap_or(0.0)),
+                (BASS, number("default_bass_shelf").unwrap_or(0.0)),
+                (EAR, number("default_ear").unwrap_or(0.0)),
+                (TREBLE, number("default_treble").unwrap_or(0.0)),
+            ]);
+            config.customizer = Customizer {
+                targets: names.into_iter().map(|n| (n, start.clone())).collect(),
+                controls: customize::classic_controls(),
+                presets: customize::classic_presets(),
+                shared: true,
+            };
+        }
+        config.plain_baseline = values
             .get("dfBaseline")
             .and_then(Value::as_bool)
             .unwrap_or(false);
@@ -205,13 +216,10 @@ impl RepoConfig {
                 .iter()
                 .map(|t| format!("{} Target", without_target(t))),
         );
-        let tiltable: Vec<String> = source
-            .pointer("/TARGET_CUSTOMIZER/CUSTOMIZABLE_TARGETS")
-            .map(strings)
-            .unwrap_or_default()
-            .iter()
-            .map(|t| without_target(t).to_owned())
-            .collect();
+        let customizer = source
+            .get("TARGET_CUSTOMIZER")
+            .map(modern_customizer)
+            .unwrap_or_default();
         let hz = source
             .pointer("/NORMALIZATION/HZ_VALUE")
             .and_then(as_number)
@@ -236,8 +244,8 @@ impl RepoConfig {
                 .unwrap_or_default(),
             initial,
             targets: targets.map(target_groups).unwrap_or_default(),
-            diffuse_field: tiltable.first().cloned(),
-            tiltable,
+            diffuse_field: customizer.targets.first().map(|(name, _)| name.clone()),
+            customizer,
             rig: text("/VISUALIZATION/RIG_DESCRIPTION").filter(|t| !t.trim().is_empty()),
             ..Self::default()
         }
@@ -298,6 +306,67 @@ fn target_groups(value: &Value) -> Vec<TargetGroup> {
         })
         .filter(|group| !group.targets.is_empty())
         .collect()
+}
+
+/// The filters, presets and first values that modernGraphTool sites define for their targets.
+fn modern_customizer(source: &Value) -> Customizer {
+    let list = |name: &str| source.get(name).and_then(Value::as_array);
+    let name = |entry: &Value| Some(entry.get("name")?.as_str()?.to_owned());
+    let gains = |entry: &Value| -> Values {
+        let filter = entry.get("filter").and_then(Value::as_object);
+        let gains = filter.into_iter().flatten();
+        gains
+            .filter_map(|(id, gain)| Some((id.clone(), as_number(gain).filter(|g| *g != 0.0)?)))
+            .collect()
+    };
+    let control = |entry: &Value| {
+        let shape = if entry.get("type")?.as_str()? == "TILT" {
+            Shape::Tilt
+        } else {
+            Shape::Filter {
+                kind: serde_json::from_value(entry.get("type")?.clone()).ok()?,
+                freq: as_number(entry.get("freq")?).filter(|f| *f > 0.0)?,
+                q: as_number(entry.get("q")?).filter(|q| *q > 0.0)?,
+            }
+        };
+        Some(Control {
+            id: entry.get("id")?.as_str()?.to_owned(),
+            // "Tilt (dB/oct)" without the unit, which is shown with the value.
+            name: name(entry)?.split(" (").next()?.to_owned(),
+            shape,
+        })
+    };
+    let first_values = |target: &str| {
+        let is_this = |entry: &&Value| name(entry).is_some_and(|n| without_target(&n) == target);
+        let entry = list("INITIAL_TARGET_FILTERS").and_then(|all| all.iter().find(is_this));
+        entry.map(gains).unwrap_or_default()
+    };
+    let targets = source.get("CUSTOMIZABLE_TARGETS").map(strings);
+    Customizer {
+        targets: targets
+            .unwrap_or_default()
+            .iter()
+            .map(|t| without_target(t).to_owned())
+            .map(|target| (target.clone(), first_values(&target)))
+            .collect(),
+        controls: match list("FILTERS") {
+            Some(filters) => filters.iter().filter_map(control).collect(),
+            None => customize::modern_controls(),
+        },
+        presets: match list("FILTER_PRESET") {
+            Some(presets) => presets
+                .iter()
+                .filter_map(|entry| {
+                    Some(Preset {
+                        name: name(entry)?,
+                        values: gains(entry),
+                    })
+                })
+                .collect(),
+            None => customize::modern_presets(),
+        },
+        shared: false,
+    }
 }
 
 /// Finds the configuration script of a page: the first one whose file name contains `config`.
@@ -501,7 +570,8 @@ mod tests {
         assert_eq!(config.targets[1].name, "Preference");
         assert!(config.has_target("Diffuse Field"));
         assert_eq!(config.scale, Scale::Db50);
-        assert_eq!((config.tilt.tilt, config.tilt.bass), (-1.0, 6.0));
+        let start = customize::values(&[(TILT, -1.0), (BASS, 6.0)]);
+        assert_eq!(config.customizer.start("A DF"), Some(&start));
         assert_eq!(config.samples, 3);
         assert_eq!(config.smoothing_scale, 0.5);
         assert_eq!(config.imbalance, 4.0);
@@ -553,7 +623,15 @@ mod tests {
                 PATH: { PHONE_MEASUREMENT: "./data/phones", TARGET_MEASUREMENT: "./data/target/",
                         PHONE_BOOK: "./data/phone_book.json?cachebust" },
                 TARGET_MANIFEST: { default: [{ type: "Neutral", files: ["∆ DF"] }], i18n: {} },
-                TARGET_CUSTOMIZER: { CUSTOMIZABLE_TARGETS: ["∆ DF Target"] },
+                TARGET_CUSTOMIZER: {
+                    CUSTOMIZABLE_TARGETS: ["∆ DF Target", "Flat"],
+                    FILTERS: [
+                        { id: "tilt", name: "Tilt (dB/oct)", type: "TILT", freq: 0, q: 0 },
+                        { id: "room", name: "Room", type: "HSQ", freq: 500, q: 0.4 },
+                        { id: "bad", name: "Bad", type: "PK", freq: 0, q: 1 },
+                    ],
+                    INITIAL_TARGET_FILTERS: [{ name: "∆ DF", filter: { tilt: -0.8, room: 0 } }],
+                },
             };
             window.GRAPHTOOL_CONFIG = CONFIG;"#,
         );
@@ -564,6 +642,15 @@ mod tests {
         assert_eq!(config.initial, ["Reference (X)", "∆ DF Target"]);
         assert_eq!(config.targets[0].targets, ["∆ DF"]);
         assert_eq!(config.diffuse_field.as_deref(), Some("∆ DF"));
+        let customizer = &config.customizer;
+        assert_eq!(
+            customizer.start("∆ DF"),
+            Some(&customize::values(&[(TILT, -0.8)]))
+        );
+        assert_eq!(customizer.start("Flat"), Some(&Values::new()));
+        let names: Vec<&str> = customizer.controls.iter().map(|c| &*c.name).collect();
+        assert_eq!(names, ["Tilt", "Room"]);
+        assert_eq!(customizer.presets.len(), 3);
         assert_eq!(config.scale, Scale::Db30);
         assert_eq!(config.rig.as_deref(), Some("Measured with a coupler"));
     }
