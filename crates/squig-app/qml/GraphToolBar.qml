@@ -48,6 +48,17 @@ RowLayout {
         Controls.ToolTip.text: qsTr("Stop using this curve as a baseline")
     }
 
+    RowButton {
+        enabled: bar.graph.lines.length > 0
+        icon.name: "document-export-symbolic"
+        text: qsTr("Export the graph as an image")
+        onClicked: imageDialog.start()
+
+        ImageDialog {
+            id: imageDialog
+        }
+    }
+
     Controls.ToolButton {
         id: settings
 

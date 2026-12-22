@@ -27,7 +27,10 @@ const REACH: f64 = 30.0;
 
 #[derive(Debug, Clone)]
 pub enum Kind {
-    Phone { phone: Phone, variant: usize },
+    Phone {
+        phone: Phone,
+        variant: usize,
+    },
     Target,
     /// The range of sound that most people like, around the target that the item is named after.
     Bounds,

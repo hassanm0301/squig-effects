@@ -199,6 +199,13 @@ pub enum Action {
     Labels {
         on: bool,
     },
+    /// Saves the graph as a picture, PNG or SVG.
+    ExportImage {
+        file: String,
+        /// A remark to write below the graph.
+        #[serde(default)]
+        note: String,
+    },
     /// Width and height of names in the font of the interface.
     LabelSizes {
         sizes: BTreeMap<String, (f64, f64)>,

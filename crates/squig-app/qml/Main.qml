@@ -94,6 +94,9 @@ Kirigami.ApplicationWindow {
     LinkDialog {
         id: linkDialog
     }
+    ImageDialog {
+        id: imageDialog
+    }
     ShortcutsDialog {
         id: shortcuts
         list: main.shortcutList
@@ -295,7 +298,17 @@ Kirigami.ApplicationWindow {
                         icon.name: "edit-copy-symbolic"
                         displayHint: Kirigami.DisplayHint.AlwaysHide
                         enabled: App.curves.link !== null
-                        onTriggered: clipboard.put(App.curves.link)
+                        onTriggered: {
+                            clipboard.put(App.curves.link);
+                            main.showPassiveNotification(qsTr("The link is copied."));
+                        }
+                    },
+                    Kirigami.Action {
+                        text: qsTr("Export Image…")
+                        icon.name: "document-export-symbolic"
+                        displayHint: Kirigami.DisplayHint.AlwaysHide
+                        enabled: App.graph.lines.length > 0
+                        onTriggered: imageDialog.start()
                     },
                     Kirigami.Action {
                         separator: true

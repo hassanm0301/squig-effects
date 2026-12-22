@@ -42,6 +42,7 @@ impl Bench {
             folders,
             link: link.map(str::to_owned),
             trash: |path| std::fs::remove_file(path),
+            render: |svg, path| std::fs::write(path, format!("PNG {}", svg.len())),
         };
         let session = Session::new(setup, move |event| {
             let _ = sender.send(event);
@@ -996,7 +997,8 @@ fn compensates_a_measurement() {
 fn names_the_curves() {
     let mut bench = Bench::new();
     bench.open_sample();
-    bench.send(json!({"action": "area", "left": 40.0, "top": 0.0, "width": 800.0, "height": 300.0}));
+    bench
+        .send(json!({"action": "area", "left": 40.0, "top": 0.0, "width": 800.0, "height": 300.0}));
     let titles: Vec<Value> = bench.view(Section::Graph)["lines"]
         .as_array()
         .unwrap()
@@ -1005,17 +1007,51 @@ fn names_the_curves() {
         .collect();
     assert_eq!(
         titles,
-        ["Studio", "Aurora One (Leather Pads)", "Aurora One (Leather Pads)"]
+        [
+            "Studio",
+            "Aurora One (Leather Pads)",
+            "Aurora One (Leather Pads)"
+        ]
     );
     let sizes = json!({"Studio": [40.0, 18.0], "Aurora One (Leather Pads)": [150.0, 18.0]});
     bench.send(json!({"action": "labelSizes", "sizes": sizes}));
     assert_eq!(bench.view(Section::Graph)["tags"], json!([]));
     bench.send(json!({"action": "labels", "on": true}));
-    let tags = bench.view(Section::Graph)["tags"].as_array().unwrap().clone();
+    let tags = bench.view(Section::Graph)["tags"]
+        .as_array()
+        .unwrap()
+        .clone();
     assert_eq!(tags.len(), 2);
     for tag in &tags {
         let (x, y) = (tag["x"].as_f64().unwrap(), tag["y"].as_f64().unwrap());
         assert!((40.0..=840.0).contains(&x) && (0.0..=282.0).contains(&y));
     }
     assert!(bench.restart().session.settings.graph.labels);
+}
+
+#[test]
+fn saves_the_graph_as_a_picture() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let folder = bench.dir.path().to_owned();
+    let svg = folder.join("graph.svg");
+    bench.send(json!({"action": "exportImage", "file": format!("file://{}", svg.display())}));
+    assert_eq!(bench.messages(), [crate::text::IMAGE_SAVED]);
+    let text = std::fs::read_to_string(&svg).unwrap();
+    // Both sides have a line, but only one name.
+    assert_eq!(text.matches("Aurora One (Leather Pads)").count(), 1);
+    assert!(text.contains("Sample Lab: sample.squig.link"));
+    let png = folder.join("graph.png");
+    bench.send(json!({"action": "exportImage", "file": png}));
+    assert!(std::fs::read_to_string(&png).unwrap().starts_with("PNG"));
+
+    // A second try works once the folder is there.
+    let missing = folder.join("new/graph.svg");
+    bench.send(json!({"action": "exportImage", "file": missing}));
+    let messages = bench.view(Section::Status)["messages"].as_array().unwrap();
+    let message = messages.last().unwrap().clone();
+    assert_eq!(message["tone"], "error");
+    std::fs::create_dir(folder.join("new")).unwrap();
+    bench.send(json!({"action": "messageButton", "id": message["id"]}));
+    assert!(missing.exists());
 }

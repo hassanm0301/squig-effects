@@ -24,6 +24,7 @@ fn main() {
                 "qml/Footer.qml",
                 "qml/Graph.qml",
                 "qml/GraphToolBar.qml",
+                "qml/ImageDialog.qml",
                 "qml/InterruptedDialog.qml",
                 "qml/LibraryPage.qml",
                 "qml/LibrarySidebar.qml",
@@ -44,6 +45,7 @@ fn main() {
     )
     .files(["src/bridge.rs"])
     .cpp_file("cpp/dark.cpp")
+    .cpp_file("cpp/image.cpp")
     .qrc("resources.qrc")
     .qt_module("Widgets")
     .build();

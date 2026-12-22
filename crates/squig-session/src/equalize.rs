@@ -27,7 +27,7 @@ const NEW_NAME: &str = "My EQ";
 const MAX_IMPORT: u64 = 1024 * 1024;
 
 /// File dialogs give addresses instead of paths.
-fn local_path(file: &str) -> PathBuf {
+pub(crate) fn local_path(file: &str) -> PathBuf {
     let from_address = |url: Url| (url.scheme() == "file").then(|| url.to_file_path().ok());
     Url::parse(file)
         .ok()
@@ -89,7 +89,10 @@ impl Session {
         let look = self.look();
         if let Some(Editor { parent, .. }) = &mut self.editor
             && !eq.compensation.is_empty()
-            && parent.compensation.as_ref().is_none_or(|c| c.name != eq.compensation)
+            && parent
+                .compensation
+                .as_ref()
+                .is_none_or(|c| c.name != eq.compensation)
         {
             parent.compensation = Some(Compensation {
                 name: eq.compensation.clone(),

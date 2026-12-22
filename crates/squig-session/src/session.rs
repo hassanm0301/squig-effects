@@ -5,6 +5,7 @@ use crate::browse::Sites;
 use crate::editor::Editor;
 use crate::effects::Effects;
 use crate::graph::{Graph, Item, Key, Kind, Load, Look, readout};
+use crate::image::Render;
 use crate::output::{ApplyDialog, BackupRow, Preferences};
 use crate::shelf::Shelf;
 use crate::text::{self, Text};
@@ -46,6 +47,7 @@ pub struct Setup {
     pub link: Option<String>,
     /// Moves a file to the trash.
     pub trash: Trash,
+    pub render: Render,
 }
 
 pub type Trash = fn(&Path) -> io::Result<()>;
@@ -114,6 +116,7 @@ pub struct Session {
     pub(crate) preferences: Preferences,
     pub(crate) views: Views,
     pub(crate) trash: Trash,
+    pub(crate) render: Render,
 }
 
 impl Session {
@@ -148,6 +151,7 @@ impl Session {
             search: None,
             shelf: Shelf::default(),
             trash: setup.trash,
+            render: setup.render,
             effects: Effects::new(setup.easyeffects),
             interrupted: None,
             apply: None,
@@ -314,7 +318,11 @@ impl Session {
     pub(crate) fn items_mut(&mut self) -> impl Iterator<Item = &mut Item> {
         let editor = self.editor.iter_mut().flat_map(Editor::items_mut);
         let graph = &mut self.graph;
-        graph.items.iter_mut().chain(&mut graph.bounds).chain(editor)
+        graph
+            .items
+            .iter_mut()
+            .chain(&mut graph.bounds)
+            .chain(editor)
     }
 
     /// Fetches the measurement of an item.
@@ -325,11 +333,7 @@ impl Session {
         };
         item.request = request;
         item.load = Load::Loading;
-        let (repo, name, kind) = (
-            Arc::clone(&item.repo),
-            item.name.clone(),
-            item.kind.clone(),
-        );
+        let (repo, name, kind) = (Arc::clone(&item.repo), item.name.clone(), item.kind.clone());
         let http = Arc::clone(&self.http);
         self.job(
             move || match &kind {
@@ -449,6 +453,7 @@ impl Session {
                 self.settings.graph.labels = on;
                 self.save_settings();
             }
+            Action::ExportImage { file, note } => self.export_image(&file, &note),
             Action::LabelSizes { sizes } => self.graph.label_sizes = sizes,
             Action::Scale { scale } => {
                 self.settings.graph.scale = scale;

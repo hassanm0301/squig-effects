@@ -7,6 +7,7 @@
 // The bridge macro generates the calls between Rust and C++.
 #![allow(unsafe_code)]
 
+use crate::image::write_png;
 use crate::options::Options;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QPointF, QPolygonF, QString, QUrl};
@@ -107,6 +108,7 @@ impl cxx_qt::Initialize for qobject::Backend {
                 link: Some(sample::LINK.to_owned()),
                 // Made-up EQs have no place in the user's trash.
                 trash: |path| std::fs::remove_file(path),
+                render: write_png,
             },
             None => {
                 let folders = Folders::from_env();
@@ -122,6 +124,7 @@ impl cxx_qt::Initialize for qobject::Backend {
                         .link
                         .or_else(|| options.sample.then(|| sample::LINK.to_owned())),
                     trash: |path| trash::delete(path).map_err(std::io::Error::other),
+                    render: write_png,
                 }
             }
         };

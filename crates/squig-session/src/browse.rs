@@ -334,7 +334,9 @@ impl Session {
             .collect();
         // Only the older engine writes adjustments into its links.
         let is_classic = repo.config.engine == config::Engine::CrinGraph;
-        let adjustments = items.filter_map(|item| item.adjustments.as_ref()).next_back();
+        let adjustments = items
+            .filter_map(|item| item.adjustments.as_ref())
+            .next_back();
         let adjustments = adjustments.filter(|_| is_classic);
         Some(squig_repo::share::create(
             &repo.repo.url,
@@ -454,9 +456,7 @@ impl Session {
         self.graph.adjusting = Some(key);
         self.remember_values(&repo, &name, &values);
         let target = self.editor.as_mut().and_then(|e| e.target.as_mut());
-        if let Some(target) =
-            target.filter(|t| t.name == name && t.repo.repo.id == repo.repo.id)
-        {
+        if let Some(target) = target.filter(|t| t.name == name && t.repo.repo.id == repo.repo.id) {
             target.adjustments = Some(values);
             target.prepare(&look);
         }
@@ -484,8 +484,7 @@ impl Session {
     pub(crate) fn bounds_target(&self, repo: &OpenRepo) -> Option<String> {
         repo.config.bounds.as_ref()?;
         let mut shown = self.graph.items.iter().rev();
-        let shown =
-            shown.find(|i| i.adjustments.is_some() && i.repo.repo.id == repo.repo.id);
+        let shown = shown.find(|i| i.adjustments.is_some() && i.repo.repo.id == repo.repo.id);
         shown
             .map(|item| item.name.clone())
             .or_else(|| repo.config.diffuse_field.clone())

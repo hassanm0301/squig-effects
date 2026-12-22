@@ -2,6 +2,7 @@
 //! Squig Effects: browse squig.link, build an EQ on the graph and send it to EasyEffects.
 
 mod bridge;
+mod image;
 mod options;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};

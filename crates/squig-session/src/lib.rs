@@ -11,6 +11,7 @@ mod editor;
 mod effects;
 mod equalize;
 mod graph;
+mod image;
 mod output;
 mod preview;
 pub mod sample;
@@ -23,5 +24,6 @@ pub mod text;
 mod view;
 
 pub use action::{Action, Page};
+pub use image::Render;
 pub use session::{Event, Session, Setup, Trash, cache_folder};
 pub use view::Section;
