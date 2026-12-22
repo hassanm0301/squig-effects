@@ -2,12 +2,13 @@
 //! Sound devices, and rules that load a preset when one of them becomes active.
 
 use crate::error::EasyFxError;
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
 /// An output device with the socket or connection it uses, such as *Headphones*.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Device {
     pub node: String,
     pub description: String,

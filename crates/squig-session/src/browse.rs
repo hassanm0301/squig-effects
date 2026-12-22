@@ -1,0 +1,484 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Repos, their models, and the curves on the graph.
+
+use crate::action::{Action, Page};
+use crate::editor::{Editor, phone_item};
+use crate::graph::{EQ_KEY, Item, Key, Kind, Load, Sample};
+use crate::search;
+use crate::session::{Session, Tone};
+use crate::text::{self, Text};
+use squig_library::CustomRepo;
+use squig_repo::share::Resolved;
+use squig_repo::share::ShareLink;
+use squig_repo::site::SITE_LIST;
+use squig_repo::{OpenRepo, Phone, Repo, RepoError};
+use std::sync::Arc;
+use url::Url;
+
+/// A repo that is being opened or could not be opened.
+#[derive(Debug, Clone)]
+pub(crate) struct Opening {
+    pub repo: Repo,
+    link: Option<ShareLink>,
+    request: u32,
+    pub error: Option<Text>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ListState {
+    #[default]
+    Loading,
+    Ready,
+    Failed,
+}
+
+/// All repos and the one that is open.
+#[derive(Default)]
+pub(crate) struct Sites {
+    pub listed: Vec<Repo>,
+    pub list_state: ListState,
+    pub list_error: Option<Text>,
+    pub filter: String,
+    pub kind: String,
+
+    pub repo: Option<Arc<OpenRepo>>,
+    pub opening: Option<Opening>,
+    /// What to open as soon as the list of repos is known.
+    start_with: Option<ShareLink>,
+
+    pub search: String,
+    /// Names of the open repo's models, in the order of its list.
+    names: Vec<search::Entry>,
+    /// The list of models has to be made again.
+    pub models_changed: bool,
+}
+
+/// Most models that a search shows.
+const MAX_FOUND: usize = 300;
+
+impl Sites {
+    pub fn phone(&self, index: usize) -> Option<(&Arc<OpenRepo>, &Phone)> {
+        let repo = self.repo.as_ref()?;
+        Some((repo, repo.book.phones().nth(index)?))
+    }
+
+    /// Numbers of the models that fit the search, best first. `None` without a search.
+    pub fn found(&self) -> Option<Vec<usize>> {
+        let query = search::Query::new(&self.search);
+        if query.is_empty() {
+            return None;
+        }
+        let scores = self.names.iter().enumerate();
+        let mut found: Vec<(u32, usize)> = scores
+            .filter_map(|(index, name)| Some((name.score(&query)?, index)))
+            .collect();
+        found.sort_by_key(|&(score, index)| (std::cmp::Reverse(score), index));
+        found.truncate(MAX_FOUND);
+        Some(found.into_iter().map(|(_, index)| index).collect())
+    }
+}
+
+impl Session {
+    /// Repos the user added, then those on the list.
+    pub(crate) fn repos(&self) -> Vec<Repo> {
+        let custom = self.settings.custom_repos.iter().filter_map(|custom| {
+            let mut repo = Repo::from_address(&custom.url).ok()?;
+            repo.name.clone_from(&custom.name);
+            Some(repo)
+        });
+        let mut repos: Vec<Repo> = custom.collect();
+        for repo in &self.sites.listed {
+            if repos.iter().all(|r| r.id != repo.id) {
+                repos.push(repo.clone());
+            }
+        }
+        repos
+    }
+
+    pub(crate) fn start(&mut self, link: Option<String>) {
+        let last = Some(self.settings.last_repo.clone()).filter(|url| !url.is_empty());
+        match link.or(last).map(|link| ShareLink::parse(&link)) {
+            Some(Ok(link)) => self.sites.start_with = Some(link),
+            Some(Err(error)) => self.say(Tone::Error, Text::from(&error)),
+            None => {}
+        }
+        self.load_sites();
+        self.poll_effects();
+    }
+
+    fn load_sites(&mut self) {
+        self.sites.list_state = ListState::Loading;
+        let http = Arc::clone(&self.http);
+        self.job(
+            move || squig_repo::repo::load_site_list(&http),
+            |session, result| {
+                match result {
+                    Ok(repos) => {
+                        session.sites.listed = repos;
+                        session.sites.list_state = ListState::Ready;
+                    }
+                    Err(error) => {
+                        session.sites.list_state = ListState::Failed;
+                        session.sites.list_error = Some(Text::from(&error));
+                    }
+                }
+                if let Some(link) = session.sites.start_with.take() {
+                    session.follow(link);
+                }
+            },
+        );
+    }
+
+    pub(crate) fn refresh_sites(&mut self) {
+        if let Ok(url) = Url::parse(SITE_LIST) {
+            self.http.expire(&url);
+        }
+        self.load_sites();
+    }
+
+    pub(crate) fn filter_repos(&mut self, text: String, kind: String) {
+        self.sites.filter = text;
+        self.sites.kind = kind;
+    }
+
+    pub(crate) fn open_link(&mut self, link: &str) {
+        match ShareLink::parse(link) {
+            Ok(link) if self.sites.list_state == ListState::Loading => {
+                self.sites.start_with = Some(link);
+            }
+            Ok(link) => self.follow(link),
+            Err(error) => self.say(Tone::Error, Text::from(&error)),
+        }
+    }
+
+    fn follow(&mut self, link: ShareLink) {
+        self.page = Page::Browse;
+        let open = self
+            .sites
+            .repo
+            .as_ref()
+            .filter(|r| r.repo.is_at(&link.page));
+        if let Some(repo) = open.map(Arc::clone) {
+            self.sites.opening = None;
+            self.show_link(&repo, &link);
+            return;
+        }
+        match link.repo(&self.repos()) {
+            Ok(repo) => self.open_repo(repo, Some(link)),
+            Err(error) => self.say(Tone::Error, Text::from(&error)),
+        }
+    }
+
+    pub(crate) fn open_listed(&mut self, id: &str) {
+        if let Some(repo) = self.repos().into_iter().find(|r| r.id == id) {
+            self.open_repo(repo, None);
+        }
+    }
+
+    fn open_repo(&mut self, repo: Repo, link: Option<ShareLink>) {
+        let request = self.number();
+        self.sites.opening = Some(Opening {
+            repo: repo.clone(),
+            link,
+            request,
+            error: None,
+        });
+        let http = Arc::clone(&self.http);
+        self.job(
+            move || OpenRepo::open(&http, &repo),
+            move |session, result| session.opened(request, result),
+        );
+    }
+
+    fn opened(&mut self, request: u32, result: Result<OpenRepo, RepoError>) {
+        let Some(opening) = self
+            .sites
+            .opening
+            .as_mut()
+            .filter(|opening| opening.request == request)
+        else {
+            return;
+        };
+        let repo = match result {
+            Ok(repo) => Arc::new(repo),
+            Err(error) => {
+                opening.error = Some(Text::from(&error));
+                return;
+            }
+        };
+        let link = opening.link.take();
+        self.sites.opening = None;
+        if repo.stale {
+            self.say(Tone::Info, text::REPO_STALE);
+        }
+        self.sites.names = repo
+            .book
+            .phones()
+            .map(|phone| search::Entry::new(&phone.full_name()))
+            .collect();
+        self.sites.search.clear();
+        self.sites.models_changed = true;
+        self.sites.repo = Some(Arc::clone(&repo));
+        if self.settings.last_repo != repo.repo.url.as_str() {
+            self.settings.last_repo = repo.repo.url.to_string();
+            self.save_settings();
+        }
+        match link.filter(|link| !link.is_empty()) {
+            Some(link) => self.show_link(&repo, &link),
+            None if self.graph.items.is_empty() => {
+                let link = ShareLink::initial(repo.repo.url.clone(), &repo.config);
+                let mut start = link.resolve(&repo.config, &repo.book);
+                // A site may show a model that it has removed since. That is not the user's concern.
+                start.unknown.clear();
+                self.show_resolved(&repo, start);
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn reload(&mut self) {
+        if let Some(opening) = self.sites.opening.take() {
+            self.open_repo(opening.repo, opening.link);
+        } else if let Some(repo) = self.sites.repo.clone() {
+            repo.expire(&self.http);
+            self.open_repo(repo.repo.clone(), None);
+        }
+    }
+
+    pub(crate) fn add_repo(&mut self, address: &str) {
+        // A pasted share link names a repo as well.
+        let address = address.split('?').next().unwrap_or_default();
+        let repo = match Repo::from_address(address) {
+            Ok(repo) => repo,
+            Err(error) => return self.say(Tone::Error, Text::from(&error)),
+        };
+        if self.repos().iter().all(|r| r.id != repo.id) {
+            self.settings.custom_repos.push(CustomRepo {
+                name: repo.name.clone(),
+                url: repo.url.to_string(),
+            });
+            self.save_settings();
+        }
+        self.open_listed(&repo.id);
+    }
+
+    pub(crate) fn remove_repo(&mut self, id: &str) {
+        let is_other =
+            |custom: &CustomRepo| Repo::from_address(&custom.url).is_ok_and(|r| r.id != id);
+        self.settings.custom_repos.retain(is_other);
+        self.save_settings();
+    }
+
+    pub(crate) fn toggle_favourite(&mut self, id: String) {
+        let favourites = &mut self.settings.favourites;
+        match favourites.iter().position(|f| *f == id) {
+            Some(index) => {
+                favourites.remove(index);
+            }
+            None => favourites.push(id),
+        }
+        self.save_settings();
+    }
+
+    pub(crate) fn search(&mut self, text: String) {
+        self.sites.search = text;
+        self.sites.models_changed = true;
+    }
+
+    fn show_link(&mut self, repo: &Arc<OpenRepo>, link: &ShareLink) {
+        let found = link.resolve(&repo.config, &repo.book);
+        if !link.is_empty() {
+            self.graph.items.clear();
+        }
+        self.show_resolved(repo, found);
+    }
+
+    fn show_resolved(&mut self, repo: &Arc<OpenRepo>, found: Resolved) {
+        for name in &found.targets {
+            self.add_target(repo, name);
+        }
+        for file in &found.files {
+            if let Some((phone, variant)) = repo.book.find_file(file) {
+                let phone = phone.clone();
+                self.add_phone(repo, Kind::Phone { phone, variant });
+            }
+        }
+        if !found.unknown.is_empty() {
+            let names = found.unknown.join(", ");
+            self.say(Tone::Info, Text::with(text::LINK_UNKNOWN, &[&names]));
+        }
+    }
+
+    /// Shows a model instead of the others, or together with them.
+    pub(crate) fn show_phone(&mut self, index: usize, add: bool) {
+        let Some((repo, phone)) = self.sites.phone(index) else {
+            return;
+        };
+        let (repo, phone) = (Arc::clone(repo), phone.clone());
+        let is_this = |item: &Item| match &item.kind {
+            Kind::Phone { phone: other, .. } => {
+                *other == phone && item.repo.repo.id == repo.repo.id
+            }
+            Kind::Target => false,
+        };
+        let there = self.graph.items.iter().any(is_this);
+        if add && there {
+            self.graph.items.retain(|item| !is_this(item));
+            self.graph.tidy();
+            return;
+        }
+        if !add {
+            self.graph
+                .items
+                .retain(|item| item.is_target() || item.pinned || is_this(item));
+        }
+        if !there {
+            self.add_phone(&repo, Kind::Phone { phone, variant: 0 });
+        }
+        self.graph.tidy();
+    }
+
+    fn add_phone(&mut self, repo: &Arc<OpenRepo>, kind: Kind) {
+        let color = self.free_color(false);
+        let item = phone_item(self.number(), repo, kind, color);
+        if self.graph.items.iter().any(|other| other.is_same(&item)) {
+            return;
+        }
+        let key = item.key;
+        self.graph.items.push(item);
+        self.graph.tidy();
+        self.load(key);
+    }
+
+    pub(crate) fn free_color(&self, is_target: bool) -> i32 {
+        let eq: Vec<i32> = self.editor.iter().map(|e| e.color).collect();
+        self.graph.free_color(is_target, &eq)
+    }
+
+    fn add_target(&mut self, repo: &Arc<OpenRepo>, name: &str) {
+        let color = self.free_color(true);
+        let item = Item::new(
+            self.number(),
+            Kind::Target,
+            name.to_owned(),
+            Arc::clone(repo),
+            color,
+        );
+        if self.graph.items.iter().any(|other| other.is_same(&item)) {
+            return;
+        }
+        let key = item.key;
+        self.graph.items.push(item);
+        self.load(key);
+    }
+
+    /// Finds a target of a repo on the graph.
+    pub(crate) fn shown_target(&self, repo: &OpenRepo, name: &str) -> Option<&Item> {
+        self.graph
+            .items
+            .iter()
+            .find(|i| i.is_target() && i.name == name && i.repo.repo.id == repo.repo.id)
+    }
+
+    pub(crate) fn toggle_target(&mut self, name: &str) {
+        let Some(repo) = self.sites.repo.clone() else {
+            return;
+        };
+        match self.shown_target(&repo, name).map(|item| item.key) {
+            Some(key) => self.graph.remove(key),
+            None => self.add_target(&repo, name),
+        }
+    }
+
+    /// Changes one row of *On the graph*.
+    pub(crate) fn change_curve(&mut self, action: &Action) {
+        match *action {
+            Action::Baseline { key } => {
+                let same = self.graph.baseline == Some(key);
+                self.graph.baseline = (!same).then_some(key);
+                return;
+            }
+            Action::Recolor { key } => {
+                let color = self.next_color(key);
+                if key == EQ_KEY {
+                    if let Some(editor) = &mut self.editor {
+                        editor.color = color;
+                    }
+                } else {
+                    self.change_item(key, |item| item.color = color);
+                }
+                return;
+            }
+            Action::Hide { key: EQ_KEY } => {
+                if let Some(editor) = &mut self.editor {
+                    editor.hidden = !editor.hidden;
+                }
+                return;
+            }
+            Action::Variant { key, variant } => {
+                let look = self.look();
+                self.change_item(key, |item| {
+                    if let Kind::Phone {
+                        phone,
+                        variant: current,
+                    } = &mut item.kind
+                        && variant < phone.variants.len()
+                    {
+                        *current = variant;
+                        item.sample = Sample::Average;
+                        item.name = crate::editor::phone_name(&item.kind);
+                        item.load = Load::Loading;
+                        item.prepare(&look);
+                    }
+                });
+                self.load(key);
+                return;
+            }
+            _ => {}
+        }
+        let change = |item: &mut Item| match *action {
+            Action::Side { side, .. } => item.side = side,
+            Action::Sample { sample, .. } => item.sample = sample,
+            Action::Offset { offset, .. } if offset.is_finite() => {
+                item.offset = offset.clamp(-100.0, 100.0);
+            }
+            Action::Hide { .. } => item.hidden = !item.hidden,
+            Action::Pin { .. } => item.pinned = !item.pinned,
+            _ => {}
+        };
+        match *action {
+            Action::Side { key, .. }
+            | Action::Sample { key, .. }
+            | Action::Offset { key, .. }
+            | Action::Hide { key }
+            | Action::Pin { key } => self.change_item(key, change),
+            _ => {}
+        }
+    }
+
+    fn change_item(&mut self, key: Key, change: impl FnOnce(&mut Item)) {
+        if let Some(item) = self.graph.items.iter_mut().find(|i| i.key == key) {
+            change(item);
+        }
+    }
+
+    /// The next colour that nothing else has.
+    fn next_color(&self, key: Key) -> i32 {
+        let used = |n: i32| {
+            self.graph.items.iter().any(|i| i.color == n)
+                || self.editor.as_ref().is_some_and(|e| e.color == n)
+        };
+        let item = self
+            .graph
+            .get(key)
+            .map(|item| (item.color, item.is_target()));
+        let color = || self.editor.as_ref().map(|e: &Editor| (e.color, false));
+        let (color, is_target) = item.or_else(color).unwrap_or_default();
+        let step = if is_target { -1 } else { 1 };
+        let mut next = color + step;
+        while used(next) {
+            next += step;
+        }
+        next
+    }
+}

@@ -1570,6 +1570,19 @@ dependencies = [
 [[package]]
 name = "squig-session"
 version = "0.1.0"
+dependencies = [
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "squig-core",
+ "squig-easyfx",
+ "squig-library",
+ "squig-repo",
+ "tempfile",
+ "time",
+ "tracing",
+ "url",
+]
 
 [[package]]
 name = "stable_deref_trait"

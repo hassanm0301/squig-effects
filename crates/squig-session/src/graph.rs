@@ -1,0 +1,624 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The curves on the graph and how they are drawn.
+
+use crate::text::Text;
+use serde::{Deserialize, Serialize};
+use squig_core::color::curve_color;
+use squig_core::curve::has_imbalance;
+use squig_core::grid::nearest_index;
+use squig_core::plot::{Plot, Scale, Tick, Zoom};
+use squig_core::smooth::Smoother;
+use squig_core::{Band, Curve, Normalization, filter, grid};
+use squig_repo::phonebook::Phone;
+use squig_repo::{Channel, OpenRepo, Variant};
+use std::sync::Arc;
+
+/// Identifies a curve for as long as the app runs.
+pub type Key = u32;
+
+/// Key of the equalized curve. There is only one.
+pub const EQ_KEY: Key = 0;
+
+/// How close the pointer must be to a curve, in pixels.
+const REACH: f64 = 30.0;
+
+#[derive(Debug, Clone)]
+pub enum Kind {
+    Phone { phone: Phone, variant: usize },
+    Target,
+}
+
+#[derive(Debug, Clone)]
+pub enum Load {
+    Loading,
+    Ready(Vec<Channel>),
+    Failed(Text),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Both,
+    Average,
+    Left,
+    Right,
+}
+
+/// Which of several measurements of one headphone to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sample {
+    Average,
+    All,
+    #[serde(untagged)]
+    One(usize),
+}
+
+/// A headphone or target on the graph.
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub key: Key,
+    pub kind: Kind,
+    pub name: String,
+    pub repo: Arc<OpenRepo>,
+    /// Number that the colour is made from. Negative for targets.
+    pub color: i32,
+    pub load: Load,
+    pub side: Side,
+    pub sample: Sample,
+    pub offset: f64,
+    pub hidden: bool,
+    pub pinned: bool,
+    /// Number of the newest request for the measurement.
+    pub request: u32,
+    prepared: Prepared,
+}
+
+/// What stays the same until the measurement, the smoothing or the normalisation changes.
+#[derive(Debug, Clone, Default)]
+struct Prepared {
+    channels: Vec<Measured>,
+    norm: f64,
+    imbalance: bool,
+}
+
+/// The smoothed samples of one side: -1 is left, 1 is right, 0 is neither.
+#[derive(Debug, Clone)]
+struct Measured {
+    side: f64,
+    samples: Vec<Curve>,
+}
+
+/// One curve to draw, without its offset.
+struct Trace {
+    side: f64,
+    suffix: String,
+    curve: Curve,
+}
+
+/// What the user chose for all curves.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Look {
+    pub smoothing: f64,
+    pub normalization: Normalization,
+    pub scale: Scale,
+    pub zoom: Zoom,
+}
+
+impl Item {
+    pub fn new(key: Key, kind: Kind, name: String, repo: Arc<OpenRepo>, color: i32) -> Self {
+        Self {
+            key,
+            kind,
+            name,
+            repo,
+            color,
+            load: Load::Loading,
+            side: Side::Both,
+            sample: Sample::Average,
+            offset: 0.0,
+            hidden: false,
+            pinned: false,
+            request: 0,
+            prepared: Prepared::default(),
+        }
+    }
+
+    pub fn is_target(&self) -> bool {
+        matches!(self.kind, Kind::Target)
+    }
+
+    pub fn variant(&self) -> Option<&Variant> {
+        match &self.kind {
+            Kind::Phone { phone, variant } => phone.variants.get(*variant),
+            Kind::Target => None,
+        }
+    }
+
+    /// Whether both show the same measurement.
+    pub fn is_same(&self, other: &Item) -> bool {
+        self.repo.repo.id == other.repo.repo.id
+            && self.is_target() == other.is_target()
+            && match (self.variant(), other.variant()) {
+                (Some(a), Some(b)) => a.file == b.file,
+                _ => self.name == other.name,
+            }
+    }
+
+    /// Smooths and normalises the measurement.
+    pub fn prepare(&mut self, look: &Look) {
+        let Load::Ready(channels) = &self.load else {
+            self.prepared = Prepared::default();
+            return;
+        };
+        let smoother = Smoother::new(look.smoothing, self.repo.config.smoothing_scale);
+        let channels: Vec<Measured> = channels
+            .iter()
+            .map(|channel| Measured {
+                side: match channel.side.as_str() {
+                    "L" => -1.0,
+                    "R" => 1.0,
+                    _ => 0.0,
+                },
+                samples: channel.samples.iter().map(|c| smoother.apply(c)).collect(),
+            })
+            .collect();
+        let all: Vec<Curve> = channels.iter().flat_map(|c| c.samples.clone()).collect();
+        let side = |wanted: f64| {
+            let channel = channels.iter().find(|c| c.side == wanted)?;
+            Curve::average(&channel.samples)
+        };
+        self.prepared = Prepared {
+            norm: look.normalization.offset(&all),
+            imbalance: side(-1.0)
+                .zip(side(1.0))
+                .is_some_and(|(l, r)| has_imbalance(&l, &r, self.repo.config.imbalance)),
+            channels,
+        };
+    }
+
+    pub fn has_both_sides(&self) -> bool {
+        let has = |side: f64| self.prepared.channels.iter().any(|c| c.side == side);
+        has(-1.0) && has(1.0)
+    }
+
+    pub fn sample_count(&self) -> usize {
+        let counts = self.prepared.channels.iter().map(|c| c.samples.len());
+        counts.max().unwrap_or(0)
+    }
+
+    pub fn has_imbalance(&self) -> bool {
+        self.prepared.imbalance
+    }
+
+    /// The average of everything measured, at the level where it is drawn.
+    pub fn average(&self) -> Option<Curve> {
+        let all = self.prepared.channels.iter().flat_map(|c| &c.samples);
+        Some(Curve::average(all)?.shifted(self.offset + self.prepared.norm))
+    }
+
+    fn traces(&self) -> Vec<Trace> {
+        let shown = |channel: &&Measured| match self.side {
+            Side::Left if self.has_both_sides() => channel.side < 0.0,
+            Side::Right if self.has_both_sides() => channel.side > 0.0,
+            _ => true,
+        };
+        let channels: Vec<&Measured> = self.prepared.channels.iter().filter(shown).collect();
+        let samples = self.sample_count();
+        // Every group of curves becomes one line.
+        let numbers: Vec<Option<usize>> = match self.sample {
+            Sample::Average => vec![None],
+            Sample::All if samples > 1 => (0..samples).map(Some).collect(),
+            Sample::All => vec![None],
+            Sample::One(number) => vec![Some(number)],
+        };
+        let one_line = self.side == Side::Average;
+        let groups: Vec<Vec<&Measured>> = if one_line {
+            vec![channels]
+        } else {
+            channels.into_iter().map(|c| vec![c]).collect()
+        };
+        let mut traces = Vec::new();
+        for group in &groups {
+            for &number in &numbers {
+                let curves = group.iter().flat_map(|channel| match number {
+                    // A side with fewer samples than the other shows its last one.
+                    Some(n) => {
+                        let last = channel.samples.len().saturating_sub(1);
+                        &channel.samples[n.min(last)..=n.min(last)]
+                    }
+                    None => &channel.samples[..],
+                });
+                let Some(curve) = Curve::average(curves) else {
+                    continue;
+                };
+                let side = match group.as_slice() {
+                    [channel] if !one_line => channel.side,
+                    _ => 0.0,
+                };
+                let letter = match side {
+                    s if s < 0.0 => "L",
+                    s if s > 0.0 => "R",
+                    _ => "",
+                };
+                let several = self.sample == Sample::All && samples > 1;
+                let number = number.filter(|_| several || samples > 1);
+                let suffix = match number {
+                    Some(n) => format!("{letter}{}", n + 1),
+                    None => letter.to_owned(),
+                };
+                // Samples of one side get neighbouring colours.
+                let spread = match number {
+                    Some(n) if several => (n as f64 + 0.5) / samples as f64 - 0.5,
+                    _ => 0.0,
+                };
+                traces.push(Trace {
+                    side: side + spread,
+                    suffix,
+                    curve: curve.shifted(self.offset + self.prepared.norm),
+                });
+            }
+        }
+        traces
+    }
+
+    pub fn color(&self) -> String {
+        curve_color(self.color, 0.0).hex()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stroke {
+    Solid,
+    Dashed,
+}
+
+/// How much a line stands out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Weight {
+    Dim,
+    Normal,
+    Strong,
+}
+
+/// A line as drawn.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Line {
+    pub key: Key,
+    pub name: String,
+    pub color: String,
+    pub stroke: Stroke,
+    pub weight: Weight,
+    /// Changes whenever the points change.
+    pub revision: u32,
+    #[serde(skip)]
+    pub curve: Curve,
+    #[serde(skip)]
+    pub points: Vec<(f64, f64)>,
+}
+
+impl Line {
+    pub fn new(key: Key, name: String, color: String, curve: Curve) -> Self {
+        Self {
+            key,
+            name,
+            color,
+            stroke: Stroke::Solid,
+            weight: Weight::Normal,
+            revision: 0,
+            curve,
+            points: Vec::new(),
+        }
+    }
+
+    pub fn weight(mut self, weight: Weight) -> Self {
+        self.weight = weight;
+        self
+    }
+
+    pub fn dashed(mut self) -> Self {
+        self.stroke = Stroke::Dashed;
+        self
+    }
+}
+
+/// All lines of a headphone or target.
+pub fn item_lines(item: &Item) -> Vec<Line> {
+    item.traces()
+        .into_iter()
+        .map(|trace| {
+            let name = if trace.suffix.is_empty() {
+                item.name.clone()
+            } else {
+                format!("{} ({})", item.name, trace.suffix)
+            };
+            let color = curve_color(item.color, trace.side).hex();
+            let line = Line::new(item.key, name, color, trace.curve);
+            if item.is_target() {
+                line.dashed()
+            } else {
+                line
+            }
+        })
+        .collect()
+}
+
+/// What an EQ adds to a smoothed curve.
+///
+/// Smoothing is linear and an average moves with its parts, so this gives the same result as smoothing and
+/// averaging every equalized channel.
+pub fn eq_response(bands: &[Band], sample_rate: f64, smoothing: f64, scale: f64) -> Curve {
+    let response = Curve::new(filter::response(grid(), bands, sample_rate));
+    Smoother::new(smoothing, scale).apply(&response)
+}
+
+/// The items on *Browse* and the geometry of the graph.
+#[derive(Debug, Default)]
+pub struct Graph {
+    pub items: Vec<Item>,
+    /// The curve that is drawn as a straight line.
+    pub baseline: Option<Key>,
+    /// Left, top, width and height of the plot in pixels.
+    pub area: [f64; 4],
+    pub zoom: Zoom,
+    /// The lines as they were last drawn.
+    pub lines: Vec<Line>,
+    revision: u32,
+}
+
+impl Graph {
+    pub fn get(&self, key: Key) -> Option<&Item> {
+        self.items.iter().find(|i| i.key == key)
+    }
+
+    pub fn phones(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|i| !i.is_target())
+    }
+
+    /// The lowest colour number that is not in use. Targets count down from -1.
+    pub fn free_color(&self, is_target: bool, also_used: &[i32]) -> i32 {
+        let used = |n: i32| also_used.contains(&n) || self.items.iter().any(|i| i.color == n);
+        if is_target {
+            (1..).map(|n: i32| -n).find(|&n| !used(n)).unwrap_or(-1)
+        } else {
+            (0..).find(|&n| !used(n)).unwrap_or(0)
+        }
+    }
+
+    pub fn remove(&mut self, key: Key) {
+        self.items.retain(|i| i.key != key);
+        self.tidy();
+    }
+
+    /// Several headphones are shown as averages, a single one with both sides.
+    pub fn tidy(&mut self) {
+        let shown = |key: &Key| *key == EQ_KEY || self.get(*key).is_some();
+        let baseline = self.baseline.filter(shown);
+        self.baseline = baseline;
+        let several = self.phones().count() > 1;
+        let (from, to) = if several {
+            (Side::Both, Side::Average)
+        } else {
+            (Side::Average, Side::Both)
+        };
+        for item in self.items.iter_mut().filter(|i| !i.is_target()) {
+            if item.side == from {
+                item.side = to;
+            }
+        }
+    }
+
+    pub fn plot(&self, look: &Look, has_baseline: bool) -> Plot {
+        let center = match look.normalization {
+            _ if has_baseline => 0.0,
+            Normalization::Db(phon) => phon,
+            Normalization::Hz(_) => 60.0,
+        };
+        let [left, top, width, height] = self.area;
+        Plot {
+            left,
+            top,
+            width: width.max(1.0),
+            height: height.max(1.0),
+            freq: look.zoom.range(),
+            level: look.scale.range(center),
+        }
+    }
+
+    /// Takes over new lines. A line whose points are the same keeps its revision.
+    pub fn draw(&mut self, mut lines: Vec<Line>, plot: &Plot) {
+        for (i, line) in lines.iter_mut().enumerate() {
+            line.points = plot.line(line.curve.levels());
+            line.revision = match self.lines.get(i) {
+                Some(old) if old.points == line.points => old.revision,
+                _ => {
+                    self.revision += 1;
+                    self.revision
+                }
+            };
+        }
+        self.lines = lines;
+    }
+}
+
+/// The levels at the pointer.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Readout {
+    pub x: f64,
+    pub frequency: String,
+    /// Highest level first.
+    pub levels: Vec<Level>,
+    /// The curve under the pointer.
+    pub nearest: Option<Key>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Level {
+    pub name: String,
+    pub color: String,
+    pub level: f64,
+}
+
+/// What the graph shows at a point, or `None` outside of it.
+pub fn readout(lines: &[Line], plot: &Plot, x: f64, y: f64) -> Option<Readout> {
+    let inside = (plot.left..=plot.left + plot.width).contains(&x)
+        && (plot.top..=plot.top + plot.height).contains(&y);
+    if !inside {
+        return None;
+    }
+    let index = nearest_index(plot.freq_at(x));
+    let frequency = grid()[index];
+    let distance = |line: &Line| (plot.y(line.curve.levels()[index]) - y).abs();
+    let nearest = lines
+        .iter()
+        .filter(|line| distance(line) <= REACH)
+        .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        .map(|line| line.key);
+    let mut levels: Vec<Level> = lines
+        .iter()
+        .map(|line| Level {
+            name: line.name.clone(),
+            color: line.color.clone(),
+            level: (line.curve.levels()[index] * 10.0).round() / 10.0 + 0.0,
+        })
+        .collect();
+    levels.sort_by(|a, b| b.level.total_cmp(&a.level));
+    Some(Readout {
+        x: plot.x(frequency),
+        frequency: format!("{frequency:.0} Hz"),
+        levels,
+        nearest,
+    })
+}
+
+/// The grid behind the curves.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Axes {
+    pub x: Vec<Tick>,
+    pub y: Vec<Tick>,
+}
+
+impl Axes {
+    pub fn new(plot: &Plot) -> Self {
+        Self {
+            x: plot.frequency_ticks(),
+            y: plot.level_ticks(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use squig_core::FilterKind;
+    use squig_repo::{PhoneBook, Repo, RepoConfig};
+
+    const LOOK: Look = Look {
+        smoothing: 5.0,
+        normalization: Normalization::Db(60.0),
+        scale: Scale::Db40,
+        zoom: Zoom::Full,
+    };
+
+    fn curve(tilt: f64) -> Curve {
+        Curve::flat(80.0).map(|f, v| v + tilt * (f / 1000.0).log2() + (f / 700.0).sin())
+    }
+
+    fn item(channels: &[(&str, &[f64])]) -> Item {
+        let repo = OpenRepo::with(
+            Repo::from_address("example.org").unwrap(),
+            RepoConfig::default(),
+            PhoneBook::default(),
+        );
+        let kind = Kind::Phone {
+            phone: Phone::default(),
+            variant: 0,
+        };
+        let mut item = Item::new(1, kind, "A".to_owned(), Arc::new(repo), 0);
+        let channels = channels.iter().map(|(side, tilts)| Channel {
+            side: (*side).to_owned(),
+            samples: tilts.iter().map(|&t| curve(t)).collect(),
+        });
+        item.load = Load::Ready(channels.collect());
+        item.prepare(&LOOK);
+        item
+    }
+
+    fn names(item: &Item) -> Vec<String> {
+        item_lines(item).into_iter().map(|l| l.name).collect()
+    }
+
+    #[test]
+    fn shows_sides_and_samples() {
+        let mut item = item(&[("L", &[0.0, 0.2]), ("R", &[-0.2, 0.1])]);
+        assert_eq!(names(&item), ["A (L)", "A (R)"]);
+        item.side = Side::Average;
+        assert_eq!(names(&item), ["A"]);
+        item.sample = Sample::All;
+        assert_eq!(names(&item), ["A (1)", "A (2)"]);
+        item.side = Side::Both;
+        assert_eq!(names(&item), ["A (L1)", "A (L2)", "A (R1)", "A (R2)"]);
+        item.side = Side::Right;
+        item.sample = Sample::One(1);
+        assert_eq!(names(&item), ["A (R2)"]);
+        let colors: Vec<_> = item_lines(&item).into_iter().map(|l| l.color).collect();
+        assert_ne!(colors[0], item.color());
+    }
+
+    #[test]
+    fn a_single_channel_is_always_shown() {
+        let mut item = item(&[("L", &[0.0])]);
+        for side in [Side::Both, Side::Average, Side::Left, Side::Right] {
+            item.side = side;
+            assert_eq!(item_lines(&item).len(), 1, "{side:?}");
+        }
+        assert!(!item.has_both_sides());
+    }
+
+    #[test]
+    fn eq_response_equals_smoothing_every_channel() {
+        let item = item(&[("L", &[0.0]), ("R", &[-1.0])]);
+        let bands = [
+            Band::new(FilterKind::Peak, 3000.0, -6.0, 4.0),
+            Band::new(FilterKind::LowShelf, 100.0, 5.0, 0.7),
+        ];
+        let smoother = Smoother::new(5.0, 1.0);
+        let direct: Vec<Curve> = [0.0, -1.0]
+            .iter()
+            .map(|&t| smoother.apply(&curve(t).with_eq(&bands, 48000.0)))
+            .collect();
+        let direct = Curve::average(&direct).unwrap().shifted(item.prepared.norm);
+        let short = item
+            .average()
+            .unwrap()
+            .plus(&eq_response(&bands, 48000.0, 5.0, 1.0));
+        for (a, b) in direct.levels().iter().zip(short.levels()) {
+            assert!((a - b).abs() < 1e-6, "{a} {b}");
+        }
+    }
+
+    #[test]
+    fn reads_levels_at_the_pointer() {
+        let mut graph = Graph {
+            area: [10.0, 10.0, 700.0, 300.0],
+            ..Graph::default()
+        };
+        let plot = graph.plot(&LOOK, false);
+        let line = |key, level| Line::new(key, format!("{key}"), String::new(), Curve::flat(level));
+        graph.draw(vec![line(1, 60.0), line(2, 65.0)], &plot);
+        let (x, y) = (plot.x(1000.0), plot.y(64.8));
+        let found = readout(&graph.lines, &plot, x, y).unwrap();
+        assert_eq!(found.nearest, Some(2));
+        assert_eq!(found.levels[0].level, 65.0);
+        assert!(found.frequency.starts_with("99") || found.frequency.starts_with("100"));
+        assert_eq!(readout(&graph.lines, &plot, x, 400.0), None);
+        let revisions = |g: &Graph| -> Vec<u32> { g.lines.iter().map(|l| l.revision).collect() };
+        let before = revisions(&graph);
+        graph.draw(vec![line(1, 60.0), line(2, 66.0)], &plot);
+        let after = revisions(&graph);
+        assert_eq!(before[0], after[0]);
+        assert_ne!(before[1], after[1]);
+    }
+}

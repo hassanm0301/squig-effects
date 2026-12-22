@@ -44,6 +44,17 @@ pub struct Channel {
 }
 
 impl OpenRepo {
+    /// A database whose lists are already known.
+    pub fn with(repo: Repo, config: RepoConfig, book: PhoneBook) -> Self {
+        Self {
+            page: repo.url.clone(),
+            repo,
+            config,
+            book,
+            stale: false,
+        }
+    }
+
     pub fn open(http: &Http, repo: &Repo) -> Result<Self, RepoError> {
         let page = http.get(&repo.url, DAY)?;
         let mut stale = page.stale;

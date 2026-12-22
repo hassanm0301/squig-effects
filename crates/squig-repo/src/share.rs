@@ -73,6 +73,15 @@ impl ShareLink {
         Ok(Self { page, names, tilt })
     }
 
+    /// The names that a site shows first, as if they came from a link.
+    pub fn initial(page: Url, config: &RepoConfig) -> Self {
+        Self {
+            page,
+            names: config.initial.iter().map(|n| n.replace('_', " ")).collect(),
+            tilt: None,
+        }
+    }
+
     /// The repo the link points at: one from the list, or a new one.
     pub fn repo(&self, known: &[Repo]) -> Result<Repo, RepoError> {
         match known.iter().find(|r| r.is_at(&self.page)) {
