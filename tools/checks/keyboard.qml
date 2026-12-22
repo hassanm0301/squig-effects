@@ -43,26 +43,24 @@ Driver {
         return found;
     }
 
-    /// Presses Tab until the first control comes again, and returns the names of all controls on the way.
+    /// Presses Tab until the first control comes again, and returns all controls on the way.
     function tour(): var {
-        const names = [];
-        const seen = new Set();
+        const reached = [];
         for (let i = 0; i < 200; ++i) {
             keyClick(Qt.Key_Tab);
             const item = window.activeFocusItem;
-            if (!item || seen.has(item))
+            if (!item || reached.includes(item))
                 break;
-            seen.add(item);
-            names.push(nameOf(item));
+            reached.push(item);
         }
-        return names;
+        return reached;
     }
 
     /// `wanted` must be reached with Tab. In a dialog, `foreign` must not be.
     function look(where: string, wanted: var, foreign: var) {
         const nameless = usable([window.everything, window.header, window.contentItem]).filter(item => nameOf(item) === "");
         expect(nameless.length === 0, `${where}: without a name: ${nameless.map(chain).join("; ")}`);
-        const names = tour();
+        const names = tour().map(nameOf);
         console.info(`${where}: ${names.join(" | ")}`);
         const missed = wanted.filter(name => !names.includes(name));
         expect(missed.length === 0, `${where}: Tab does not reach ${missed.join(", ")}`);
@@ -113,9 +111,12 @@ Driver {
         { "name": "equalize", "ready": () => !control("Preference bounds", window.everything), "run": () => press("Equalize") },
         { "name": "open listen", "ready": () => App.equalizer.open, "run": () => App.listening = true },
         { "name": "equalizer", "run": () => {
-            look("equalizer", ["Save", "Settings of band 1", "AutoEQ…"]);
-            press("AutoEQ…");
+            look("equalizer", ["Save", "Settings of band 1"]);
+            const button = control("AutoEQ…") ?? overflow();
+            expect(tour().includes(button), `Tab does not reach ${nameOf(button)}`);
+            uncover("AutoEQ…");
         } },
+        { "name": "open AutoEQ", "ready": () => control("AutoEQ…"), "run": () => press("AutoEQ…") },
         { "name": "autoeq", "ready": () => opened("Cancel"), "run": () => {
             look("autoeq", ["Cancel"], ["Settings of band 1", "Library"]);
             keyClick(Qt.Key_Escape);

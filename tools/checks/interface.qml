@@ -112,7 +112,8 @@ Driver {
                 expect(App.equalizer.bands.length === 10, "Ctrl+Shift+Z does nothing");
             }
         },
-        { "name": "open AutoEQ", "run": () => press("AutoEQ…") },
+        { "name": "look for AutoEQ", "run": () => uncover("AutoEQ…") },
+        { "name": "open AutoEQ", "ready": () => control("AutoEQ…"), "run": () => press("AutoEQ…") },
         { "name": "run AutoEQ", "ready": () => control("Replace Bands", window.everything)?.enabled, "run": () => press("Replace Bands", window.everything) },
         {
             "name": "save what AutoEQ found",

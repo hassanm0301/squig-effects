@@ -104,6 +104,17 @@ TestCase {
         click(found);
     }
 
+    /// The button for what does not fit into the toolbar at the bottom, or null.
+    function overflow(): var {
+        return control("More Actions", window.pageStack.currentItem.footer);
+    }
+
+    /// Opens the menu that holds an action if there is no space for its button, as with large letters.
+    function uncover(text: string) {
+        if (!control(text))
+            click(overflow());
+    }
+
     function write(text: string) {
         for (const letter of text)
             keyClick(letter);
