@@ -2,15 +2,15 @@
 
 A Linux desktop app for browsing [squig.link](https://squig.link) headphone and earphone measurements,
 building a parametric EQ on the graph, and applying it directly to
-[EasyEffects](https://github.com/wwmm/easyeffects).
+[EasyEffects](https://github.com/wwmm/easyeffects). The interface follows EasyEffects 8 and is dark only.
 
-> **Status: planning.** There is nothing to run yet. See the [project plan](docs/PLAN.md).
+> **Status: planning.** There is nothing to run yet. See the [build specification](docs/PLAN.md).
 
 ## Planned features
 
 - Browse many squiglink repos from one place, or paste a share link
 - The same graph as the website: targets, normalisation, smoothing, channels, baseline, custom tilt
-- Manual EQ with draggable points, and AutoEQ to a target
+- Manual EQ with sliders and draggable points, AutoEQ to a target, and optional live preview
 - One-click apply to EasyEffects, with a backup of what it replaces
 - A local EQ library, organised by repo and model
 - Import and export of Equalizer APO text
@@ -18,8 +18,9 @@ building a parametric EQ on the graph, and applying it directly to
 ## Requirements
 
 - Linux with PipeWire
-- EasyEffects 8 or later, installed as a native package and running (Flatpak is not supported)
-- A Rust toolchain, since you build the app yourself
+- EasyEffects 8.2.9 or later, installed as a native package and running (Flatpak is not supported)
+- Qt 6, Kirigami and Kirigami Add-ons
+- A Rust toolchain and a C++ compiler, since you build the app yourself
 
 Build instructions will be added with the first working version.
 
