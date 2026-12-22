@@ -18,6 +18,11 @@ const init_phones = ["Studio Target", "Aurora One Leather"],
       default_norm_db = 60,
       default_y_scale = "40db",
       default_DF_name = "Diffuse Field",
+      default_tilt = -0.8,
+      default_bass_shelf = 4,
+      dfBaseline = true,
+      tiltableTargets = ["Diffuse Field", "Living Room"],
+      compTargets = ["Coupler Difference"],
       preference_bounds_name = "Preference Bounds",
       preference_bounds_dir = "data/pref_bounds/";
 const targets = [
@@ -113,6 +118,10 @@ fn target(name: &str) -> Option<(f64, Vec<Bump>)> {
             (-0.4, vec![(25.0, 7.5, 1.9), (11000.0, -4.0, 1.0)]),
         ),
         ("Diffuse Field", (0.0, vec![])),
+        (
+            "Coupler Difference",
+            (0.0, vec![(8000.0, 3.0, 0.7), (60.0, -1.5, 1.2)]),
+        ),
         ("Warm Evening", (-0.8, vec![(40.0, 7.0, 2.0)])),
         (
             "Bright Morning",
@@ -126,9 +135,14 @@ fn target(name: &str) -> Option<(f64, Vec<Bump>)> {
 fn measurement(name: &str) -> Option<String> {
     let curve = if let Some(name) = name.strip_suffix(" Target") {
         let (tilt, bumps) = target(name)?;
-        (tilt, [bumps, EAR.to_vec()].concat())
+        let ear = if name == "Coupler Difference" {
+            Vec::new()
+        } else {
+            EAR.to_vec()
+        };
+        (tilt, [bumps, ear].concat())
     } else if name.starts_with("Preference Bounds") {
-        let up = if name.ends_with(" U") { 1.0 } else { -1.0 };
+        let up = if name.ends_with(" L") { 1.0 } else { -1.0 };
         (
             0.0,
             vec![(20.0, 4.0 * up + 3.0, 2.5), (12000.0, 4.0 * up - 1.0, 2.0)],

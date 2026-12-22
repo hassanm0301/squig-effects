@@ -6,6 +6,7 @@ use crate::graph::{Key, Sample, Side};
 use serde::Deserialize;
 use squig_core::plot::{Scale, Zoom};
 use squig_library::WindowSettings;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -146,9 +147,35 @@ pub enum Action {
     Recolor {
         key: Key,
     },
-    /// Makes a curve the baseline, or stops that.
+    /// Makes a curve the baseline, or stops that. Without a key there is no baseline any more.
     Baseline {
+        #[serde(default)]
+        key: Option<Key>,
+    },
+    /// The same with an adjustable target as it was before its adjustments.
+    PlainBaseline {
         key: Key,
+    },
+    /// Subtracts a target from a measurement. An empty name means none.
+    Compensate {
+        key: Key,
+        target: String,
+    },
+    /// Shows the adjustments of this target.
+    AdjustTarget {
+        key: Key,
+    },
+    /// Changes one adjustment of a target.
+    Adjust {
+        key: Key,
+        id: String,
+        value: f64,
+    },
+    /// Changes all adjustments to those of a preset, or to 0 without a name.
+    AdjustPreset {
+        key: Key,
+        #[serde(default)]
+        name: Option<String>,
     },
 
     // The graph
@@ -163,6 +190,18 @@ pub enum Action {
     },
     Zoom {
         zoom: Zoom,
+    },
+    /// Shows the preference bounds of the open repo.
+    Bounds {
+        on: bool,
+    },
+    /// Shows the names of the curves on the graph.
+    Labels {
+        on: bool,
+    },
+    /// Width and height of names in the font of the interface.
+    LabelSizes {
+        sizes: BTreeMap<String, (f64, f64)>,
     },
     /// Without a scale, the repo's own is used.
     Scale {

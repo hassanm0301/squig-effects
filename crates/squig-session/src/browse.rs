@@ -3,15 +3,16 @@
 
 use crate::action::{Action, Page};
 use crate::editor::{Editor, phone_item};
-use crate::graph::{EQ_KEY, Item, Key, Kind, Load, Sample};
+use crate::graph::{Baseline, Compensation, EQ_KEY, Item, Key, Kind, Load, Sample};
 use crate::search;
 use crate::session::{Session, Tone};
 use crate::text::{self, Text};
+use squig_core::customize::{Customizer, Values};
 use squig_library::CustomRepo;
 use squig_repo::share::Resolved;
 use squig_repo::share::ShareLink;
 use squig_repo::site::SITE_LIST;
-use squig_repo::{OpenRepo, Phone, Repo, RepoError};
+use squig_repo::{OpenRepo, Phone, Repo, RepoError, config};
 use std::sync::Arc;
 use url::Url;
 
@@ -290,13 +291,22 @@ impl Session {
         let found = link.resolve(&repo.config, &repo.book);
         if !link.is_empty() {
             self.graph.items.clear();
+            self.graph.bounds = None;
+            self.graph.baseline = None;
         }
         self.show_resolved(repo, found);
     }
 
     fn show_resolved(&mut self, repo: &Arc<OpenRepo>, found: Resolved) {
         for name in &found.targets {
+            if let Some(values) = &found.adjustments {
+                self.remember_values(repo, name, values);
+            }
             self.add_target(repo, name);
+        }
+        let bounds = repo.config.bounds.as_ref();
+        if bounds.is_some_and(|bounds| bounds.shown_at_start) {
+            self.show_bounds(repo);
         }
         for file in &found.files {
             if let Some((phone, variant)) = repo.book.find_file(file) {
@@ -314,14 +324,23 @@ impl Session {
     pub(crate) fn share_link(&self) -> Option<String> {
         let repo = self.sites.repo.as_ref()?;
         let items = self.graph.items.iter();
+        let items = items.filter(|item| item.repo.repo.id == repo.repo.id);
         let names: Vec<String> = items
-            .filter(|item| item.repo.repo.id == repo.repo.id)
+            .clone()
             .map(|item| match item.variant() {
                 Some(variant) => variant.file.clone(),
                 None => format!("{} Target", item.name),
             })
             .collect();
-        Some(squig_repo::share::create(&repo.repo.url, &names, None))
+        // Only the older engine writes adjustments into its links.
+        let is_classic = repo.config.engine == config::Engine::CrinGraph;
+        let adjustments = items.filter_map(|item| item.adjustments.as_ref()).next_back();
+        let adjustments = adjustments.filter(|_| is_classic);
+        Some(squig_repo::share::create(
+            &repo.repo.url,
+            &names,
+            adjustments,
+        ))
     }
 
     /// Shows a model instead of the others, or together with them.
@@ -334,7 +353,7 @@ impl Session {
             Kind::Phone { phone: other, .. } => {
                 *other == phone && item.repo.repo.id == repo.repo.id
             }
-            Kind::Target => false,
+            Kind::Target | Kind::Bounds => false,
         };
         let there = self.graph.items.iter().any(is_this);
         if add && there {
@@ -372,7 +391,7 @@ impl Session {
 
     fn add_target(&mut self, repo: &Arc<OpenRepo>, name: &str) {
         let color = self.free_color(true);
-        let item = Item::new(
+        let mut item = Item::new(
             self.number(),
             Kind::Target,
             name.to_owned(),
@@ -382,9 +401,183 @@ impl Session {
         if self.graph.items.iter().any(|other| other.is_same(&item)) {
             return;
         }
-        let key = item.key;
+        item.adjustments = self.first_values(repo, name);
+        let (key, can_adjust) = (item.key, item.adjustments.is_some());
         self.graph.items.push(item);
         self.load(key);
+        if can_adjust {
+            self.graph.adjusting = Some(key);
+            if repo.config.plain_baseline {
+                self.graph.baseline = Some(Baseline::Plain(key));
+            }
+            let bounds = self.graph.bounds.as_ref();
+            if bounds.is_some_and(|b| b.repo.repo.id == repo.repo.id && b.name != name) {
+                self.show_bounds(repo);
+            }
+        }
+    }
+
+    /// Where the adjustments of a target are remembered. Many sites have one set for all targets.
+    fn values_key(repo: &OpenRepo, target: &str) -> (String, String) {
+        let shared = repo.config.customizer.shared;
+        let target = if shared { "" } else { target };
+        (repo.repo.id.clone(), target.to_owned())
+    }
+
+    fn remember_values(&mut self, repo: &OpenRepo, target: &str, values: &Values) {
+        let key = Self::values_key(repo, target);
+        self.adjusted.insert(key, values.clone());
+    }
+
+    /// The adjustments that a target gets when it is shown: the user's last ones or the site's own. `None` if
+    /// it cannot be adjusted.
+    pub(crate) fn first_values(&self, repo: &OpenRepo, target: &str) -> Option<Values> {
+        let start = repo.config.customizer.start(target)?;
+        let last = self.adjusted.get(&Self::values_key(repo, target));
+        Some(last.unwrap_or(start).clone())
+    }
+
+    /// Changes the adjustments of a target, also where the equalizer uses it.
+    pub(crate) fn adjust(&mut self, key: Key, change: impl FnOnce(&mut Values, &Customizer)) {
+        let look = self.look();
+        let Some(item) = self.graph.items.iter_mut().find(|i| i.key == key) else {
+            return;
+        };
+        let Some(values) = &mut item.adjustments else {
+            return;
+        };
+        change(values, &item.repo.config.customizer);
+        values.retain(|_, gain| *gain != 0.0);
+        let values = values.clone();
+        item.prepare(&look);
+        let (repo, name) = (Arc::clone(&item.repo), item.name.clone());
+        self.graph.adjusting = Some(key);
+        self.remember_values(&repo, &name, &values);
+        let target = self.editor.as_mut().and_then(|e| e.target.as_mut());
+        if let Some(target) =
+            target.filter(|t| t.name == name && t.repo.repo.id == repo.repo.id)
+        {
+            target.adjustments = Some(values);
+            target.prepare(&look);
+        }
+    }
+
+    /// Changes one adjustment.
+    pub(crate) fn adjust_one(&mut self, key: Key, id: &str, value: f64) {
+        self.adjust(key, |values, customizer| {
+            let known = customizer.controls.iter().find(|control| control.id == id);
+            if let Some(control) = known.filter(|_| value.is_finite()) {
+                let limit = crate::view::adjustment_limit(control.shape);
+                values.insert(id.to_owned(), value.clamp(-limit, limit));
+            }
+        });
+    }
+
+    pub(crate) fn adjust_preset(&mut self, key: Key, name: Option<&str>) {
+        self.adjust(key, |values, customizer| {
+            let preset = customizer.presets.iter().find(|p| Some(&*p.name) == name);
+            *values = preset.map(|p| p.values.clone()).unwrap_or_default();
+        });
+    }
+
+    /// The target that a repo's preference bounds belong to.
+    pub(crate) fn bounds_target(&self, repo: &OpenRepo) -> Option<String> {
+        repo.config.bounds.as_ref()?;
+        let mut shown = self.graph.items.iter().rev();
+        let shown =
+            shown.find(|i| i.adjustments.is_some() && i.repo.repo.id == repo.repo.id);
+        shown
+            .map(|item| item.name.clone())
+            .or_else(|| repo.config.diffuse_field.clone())
+    }
+
+    fn show_bounds(&mut self, repo: &Arc<OpenRepo>) {
+        /// The website's number for them.
+        const COLOR: i32 = -70;
+        let Some(target) = self.bounds_target(repo) else {
+            return;
+        };
+        let item = Item::new(self.number(), Kind::Bounds, target, Arc::clone(repo), COLOR);
+        let key = item.key;
+        self.graph.bounds = Some(item);
+        self.load(key);
+    }
+
+    /// Shows the preference bounds with the target they belong to as the baseline, or hides them.
+    pub(crate) fn toggle_bounds(&mut self, on: bool) {
+        if !on {
+            self.graph.bounds = None;
+            return;
+        }
+        let Some(repo) = self.sites.repo.clone() else {
+            return;
+        };
+        let Some(target) = self.bounds_target(&repo) else {
+            return;
+        };
+        self.add_target(&repo, &target);
+        if self.graph.baseline.is_none()
+            && let Some(item) = self.shown_target(&repo, &target)
+        {
+            let key = item.key;
+            self.graph.baseline = Some(match item.adjustments {
+                Some(_) => Baseline::Plain(key),
+                None => Baseline::Curve(key),
+            });
+        }
+        self.show_bounds(&repo);
+    }
+
+    /// Subtracts a target from a measurement.
+    pub(crate) fn compensate(&mut self, key: Key, target: String) {
+        let look = self.look();
+        self.change_item(key, |item| {
+            item.compensation = (!target.is_empty()).then_some(Compensation {
+                name: target,
+                curve: None,
+            });
+            item.prepare(&look);
+        });
+        self.load_compensation(key);
+    }
+
+    pub(crate) fn load_compensation(&mut self, key: Key) {
+        let Some(item) = self.items_mut().find(|i| i.key == key) else {
+            return;
+        };
+        let Some(Compensation { name, curve: None }) = item.compensation.clone() else {
+            return;
+        };
+        let (repo, http) = (Arc::clone(&item.repo), Arc::clone(&self.http));
+        let target = name.clone();
+        self.job(
+            move || repo.load_target(&http, &target),
+            move |session, result| {
+                let look = session.look();
+                let is_this = |item: &Item| {
+                    item.key == key && item.compensation.as_ref().is_some_and(|c| c.name == name)
+                };
+                let Some(item) = session.items_mut().find(|i| is_this(i)) else {
+                    return;
+                };
+                let error = match result {
+                    Ok(loaded) => {
+                        let mut curves = loaded.channels.into_iter().flat_map(|c| c.samples);
+                        let curve = curves.next();
+                        item.compensation = Some(Compensation { name, curve });
+                        None
+                    }
+                    Err(error) => {
+                        item.compensation = None;
+                        Some(Text::from(&error))
+                    }
+                };
+                item.prepare(&look);
+                if let Some(error) = error {
+                    session.say(Tone::Error, error);
+                }
+            },
+        );
     }
 
     /// Finds a target of a repo on the graph.
@@ -409,8 +602,13 @@ impl Session {
     pub(crate) fn change_curve(&mut self, action: &Action) {
         match *action {
             Action::Baseline { key } => {
-                let same = self.graph.baseline == Some(key);
-                self.graph.baseline = (!same).then_some(key);
+                let wanted = key.map(Baseline::Curve);
+                self.graph.baseline = wanted.filter(|_| self.graph.baseline != wanted);
+                return;
+            }
+            Action::PlainBaseline { key } => {
+                let wanted = Some(Baseline::Plain(key));
+                self.graph.baseline = wanted.filter(|_| self.graph.baseline != wanted);
                 return;
             }
             Action::Recolor { key } => {

@@ -213,6 +213,10 @@ impl Editor {
         if let Some(created) = &self.created {
             eq.created = created.created;
         }
+        let adjustments = self.target.as_ref().and_then(|t| t.adjustments.clone());
+        eq.target_adjustments = adjustments.unwrap_or_default();
+        let compensation = self.parent.compensation.as_ref();
+        eq.compensation = compensation.map(|c| c.name.clone()).unwrap_or_default();
         eq
     }
 
@@ -533,7 +537,7 @@ pub fn phone_name(kind: &Kind) -> String {
             let label = phone.variants.get(*variant).map_or("", |v| &v.label);
             format!("{} {label}", phone.brand).trim().to_owned()
         }
-        Kind::Target => String::new(),
+        Kind::Target | Kind::Bounds => String::new(),
     }
 }
 

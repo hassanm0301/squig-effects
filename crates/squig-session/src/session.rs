@@ -4,17 +4,20 @@ use crate::action::{Action, Answer, NormalizationMode, Page};
 use crate::browse::Sites;
 use crate::editor::Editor;
 use crate::effects::Effects;
-use crate::graph::{Graph, Item, Key, Load, Look, readout};
+use crate::graph::{Graph, Item, Key, Kind, Load, Look, readout};
 use crate::output::{ApplyDialog, BackupRow, Preferences};
 use crate::shelf::Shelf;
 use crate::text::{self, Text};
 use crate::view::{Section, Views};
 use serde::Serialize;
 use squig_core::Normalization;
+use squig_core::customize::Values;
 use squig_easyfx::EasyEffects;
 use squig_library::folders::Folders;
 use squig_library::{Library, NormalizationChoice, Settings};
+use squig_repo::config::without_target;
 use squig_repo::{Http, RepoError};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -97,6 +100,8 @@ pub struct Session {
 
     pub(crate) sites: Sites,
     pub(crate) graph: Graph,
+    /// The adjustments that targets had last, by repo and target.
+    pub(crate) adjusted: BTreeMap<(String, String), Values>,
     prepared_for: Option<Look>,
     pub(crate) editor: Option<Editor>,
     /// The running AutoEQ search: its number, and a switch that stops it.
@@ -137,6 +142,7 @@ impl Session {
             quit: false,
             sites: Sites::default(),
             graph: Graph::default(),
+            adjusted: BTreeMap::new(),
             prepared_for: None,
             editor: None,
             search: None,
@@ -307,7 +313,8 @@ impl Session {
     /// Every headphone and target that exists, including those of the equalizer.
     pub(crate) fn items_mut(&mut self) -> impl Iterator<Item = &mut Item> {
         let editor = self.editor.iter_mut().flat_map(Editor::items_mut);
-        self.graph.items.iter_mut().chain(editor)
+        let graph = &mut self.graph;
+        graph.items.iter_mut().chain(&mut graph.bounds).chain(editor)
     }
 
     /// Fetches the measurement of an item.
@@ -318,13 +325,20 @@ impl Session {
         };
         item.request = request;
         item.load = Load::Loading;
-        let (repo, name) = (Arc::clone(&item.repo), item.name.clone());
-        let variant = item.variant().cloned();
+        let (repo, name, kind) = (
+            Arc::clone(&item.repo),
+            item.name.clone(),
+            item.kind.clone(),
+        );
         let http = Arc::clone(&self.http);
         self.job(
-            move || match variant {
-                Some(variant) => repo.load_phone(&http, &variant),
-                None => repo.load_target(&http, squig_repo::config::without_target(&name)),
+            move || match &kind {
+                Kind::Phone { phone, variant } => match phone.variants.get(*variant) {
+                    Some(variant) => repo.load_phone(&http, variant),
+                    None => Err(RepoError::NotFound(name)),
+                },
+                Kind::Target => repo.load_target(&http, without_target(&name)),
+                Kind::Bounds => repo.load_bounds(&http, &name),
             },
             move |session, result: Result<_, RepoError>| {
                 let look = session.look();
@@ -412,7 +426,12 @@ impl Session {
             | Action::Hide { .. }
             | Action::Pin { .. }
             | Action::Recolor { .. }
-            | Action::Baseline { .. } => self.change_curve(&action),
+            | Action::Baseline { .. }
+            | Action::PlainBaseline { .. } => self.change_curve(&action),
+            Action::Compensate { key, target } => self.compensate(key, target),
+            Action::AdjustTarget { key } => self.graph.adjusting = Some(key),
+            Action::Adjust { key, id, value } => self.adjust_one(key, &id, value),
+            Action::AdjustPreset { key, name } => self.adjust_preset(key, name.as_deref()),
 
             Action::Area {
                 left,
@@ -425,6 +444,12 @@ impl Session {
                 self.graph.label_width = label;
             }
             Action::Zoom { zoom } => self.graph.zoom = zoom,
+            Action::Bounds { on } => self.toggle_bounds(on),
+            Action::Labels { on } => {
+                self.settings.graph.labels = on;
+                self.save_settings();
+            }
+            Action::LabelSizes { sizes } => self.graph.label_sizes = sizes,
             Action::Scale { scale } => {
                 self.settings.graph.scale = scale;
                 self.save_settings();
@@ -442,7 +467,7 @@ impl Session {
 
             Action::Equalize { key } => self.equalize(key),
             Action::EqualizerVariant { variant } => self.set_equalizer_variant(variant),
-            Action::EqualizerTarget { name } => self.set_equalizer_target(&name),
+            Action::EqualizerTarget { name } => self.set_equalizer_target(&name, None),
             Action::NewEq => self.new_eq(),
             Action::OpenEq { path } => self.open_eq(path),
             Action::SaveEq => {

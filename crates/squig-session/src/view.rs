@@ -3,10 +3,11 @@
 
 use crate::browse::ListState;
 use crate::editor::{Editor, MAX_BANDS};
-use crate::graph::{Axes, EQ_KEY, Item, Kind, Load, Sample, Side};
+use crate::graph::{Axes, Baseline, EQ_KEY, Item, Kind, Load, Sample, Side, tags};
 use crate::session::Session;
 use serde_json::{Value, json};
 use squig_core::Normalization;
+use squig_core::customize::Shape;
 use squig_library::NormalizationChoice;
 use squig_repo::{Phone, Repo};
 use std::collections::BTreeMap;
@@ -63,6 +64,14 @@ impl Views {
 fn web_link(link: Option<&String>, page: &Url) -> Option<String> {
     let link = page.join(link?.trim()).ok()?;
     matches!(link.scheme(), "http" | "https").then(|| link.to_string())
+}
+
+/// Largest adjustment of a target in both directions.
+pub(crate) fn adjustment_limit(shape: Shape) -> f64 {
+    match shape {
+        Shape::Tilt => 6.0,
+        Shape::Filter { .. } => 24.0,
+    }
 }
 
 fn loading(item: &Item) -> bool {
@@ -237,7 +246,7 @@ impl Session {
                 "name": format!("{} ({})", editor.parent.name, editor.name),
                 "color": squig_core::color::curve_color(editor.color, 0.0).hex(),
                 "hidden": editor.hidden,
-                "baseline": self.graph.baseline == Some(EQ_KEY),
+                "baseline": self.graph.baseline == Some(Baseline::Curve(EQ_KEY)),
             }));
         }
         let targets = self.graph.items.iter().filter(|i| i.is_target());
@@ -253,7 +262,7 @@ impl Session {
                 .filter(|item| item.repo.repo.id == repo.repo.id)
                 .filter_map(|item| match &item.kind {
                     Kind::Phone { phone, .. } => Some(phone),
-                    Kind::Target => None,
+                    Kind::Target | Kind::Bounds => None,
                 })
                 .collect();
             let phones = repo.book.phones().enumerate();
@@ -269,11 +278,11 @@ impl Session {
         let mut row = json!({
             "kind": if item.is_target() { "target" } else { "phone" },
             "key": item.key,
-            "name": item.name,
+            "name": item.label(),
             "color": item.color(),
             "offset": item.offset,
             "hidden": item.hidden,
-            "baseline": self.graph.baseline == Some(item.key),
+            "baseline": self.graph.baseline == Some(Baseline::Curve(item.key)),
             "loading": loading(item),
             "error": error(item),
         });
@@ -293,6 +302,8 @@ impl Session {
                 "imbalance": item.has_imbalance() && item.side != Side::Average,
                 "variants": labels,
                 "variant": variant,
+                "compensations": item.repo.config.compensations,
+                "compensation": item.compensation.as_ref().map(|c| &c.name),
                 "score": phone.review_score,
                 "price": phone.price,
                 "review": web_link(phone.review_link.as_ref(), page),
@@ -307,7 +318,7 @@ impl Session {
 
     fn targets_view(&self) -> Value {
         let Some(repo) = &self.sites.repo else {
-            return json!({"groups": [], "rig": null});
+            return json!({"groups": [], "rig": null, "adjustable": [], "adjust": null});
         };
         let groups: Vec<Value> = repo
             .config
@@ -322,7 +333,49 @@ impl Session {
                 json!({"name": group.name, "targets": targets})
             })
             .collect();
-        json!({"groups": groups, "rig": repo.config.rig})
+        let adjustable = &repo.config.customizer.targets;
+        let adjustable: Vec<&str> = adjustable.iter().map(|(name, _)| name.as_str()).collect();
+        json!({
+            "groups": groups,
+            "rig": repo.config.rig,
+            "adjustable": adjustable,
+            "adjust": self.adjust_view(),
+        })
+    }
+
+    /// The adjustments of one target, or nothing if no target on the graph can be adjusted.
+    fn adjust_view(&self) -> Option<Value> {
+        let item = self.graph.adjusted()?;
+        let customizer = &item.repo.config.customizer;
+        let values = item.adjustments.as_ref()?;
+        let items = self.graph.items.iter();
+        let targets: Vec<Value> = items
+            .filter(|i| i.adjustments.is_some())
+            .map(|i| json!({"key": i.key, "name": i.name}))
+            .collect();
+        let controls: Vec<Value> = customizer
+            .controls
+            .iter()
+            .map(|control| {
+                json!({
+                    "id": control.id,
+                    "name": control.name,
+                    "tilt": control.shape == Shape::Tilt,
+                    "value": values.get(&control.id).copied().unwrap_or(0.0),
+                    "limit": adjustment_limit(control.shape),
+                })
+            })
+            .collect();
+        let presets: Vec<&str> = customizer.presets.iter().map(|p| p.name.as_str()).collect();
+        Some(json!({
+            "key": item.key,
+            "targets": targets,
+            "controls": controls,
+            "presets": presets,
+            "preset": customizer.presets.iter().position(|p| p.values == *values),
+            "isPlain": values.is_empty(),
+            "baseline": self.graph.baseline == Some(Baseline::Plain(item.key)),
+        }))
     }
 
     fn graph_view(&self) -> Value {
@@ -333,10 +386,15 @@ impl Session {
             Normalization::Hz(freq) => ("hz", freq),
         };
         let is_equalizer = self.page == crate::Page::Equalizer;
-        let baseline = self.baseline_key().and_then(|key| match key {
-            EQ_KEY => self.editor.as_ref().map(|e| e.name.clone()),
-            key => self.graph.get(key).map(|item| item.name.clone()),
+        let baseline = self.shown_baseline().and_then(|baseline| match baseline {
+            Baseline::Curve(EQ_KEY) => self.editor.as_ref().map(|e| e.name.clone()),
+            Baseline::Curve(key) => self.graph.get(key).map(Item::label),
+            Baseline::Plain(key) => self.graph.get(key).map(|item| item.name.clone()),
         });
+        let labels = self.settings.graph.labels;
+        let sizes = &self.graph.label_sizes;
+        let tags = labels.then(|| tags(&self.graph.lines, sizes, &plot));
+        let can_bound = |repo: &std::sync::Arc<_>| self.bounds_target(repo).is_some();
         let points = is_equalizer.then(|| self.points(&plot)).flatten();
         json!({
             "area": self.graph.area,
@@ -354,7 +412,10 @@ impl Session {
             "smoothing": look.smoothing,
             "sampleRate": self.settings.graph.sample_rate,
             "baseline": baseline,
-            "baselineKey": self.baseline_key(),
+            "labels": labels,
+            "tags": tags.unwrap_or_default(),
+            "bounds": self.graph.bounds.is_some(),
+            "hasBounds": self.graph.bounds.is_some() || self.sites.repo.as_ref().is_some_and(can_bound),
         })
     }
 
@@ -437,7 +498,7 @@ impl Session {
                 phone.variants.iter().map(|v| v.label.as_str()).collect(),
                 *variant,
             ),
-            Kind::Target => (Vec::new(), 0),
+            Kind::Target | Kind::Bounds => (Vec::new(), 0),
         };
         let eqs: Vec<Value> = editor
             .entries
@@ -452,6 +513,13 @@ impl Session {
             })
             .collect();
         let mut map = serde_json::Map::new();
+        let targets: Vec<Value> = targets
+            .into_iter()
+            .map(|name| {
+                let label = target.filter(|t| t.name == name).map(Item::label);
+                json!({"name": name, "label": label.unwrap_or_else(|| name.to_owned())})
+            })
+            .collect();
         map.insert("targets".into(), json!(targets));
         map.insert("target".into(), json!(target.map_or("", |t| &t.name)));
         map.insert("targetError".into(), target.map_or(Value::Null, error));

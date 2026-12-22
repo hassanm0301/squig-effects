@@ -181,7 +181,7 @@ impl Session {
                 editor.open(&entry);
             }
             self.page = Page::Equalizer;
-            return self.set_equalizer_target(&entry.eq.target);
+            return self.set_context(&entry.eq);
         }
         let editor = self.editor.iter().map(|e| &e.parent.repo);
         let graph = self.graph.items.iter().map(|item| &item.repo);
@@ -251,7 +251,7 @@ impl Session {
         self.editor = Some(editor);
         self.page = Page::Equalizer;
         self.load_missing();
-        self.set_equalizer_target(&entry.eq.target);
+        self.set_context(&entry.eq);
     }
 
     pub(crate) fn apply_saved(&mut self, path: &str) {

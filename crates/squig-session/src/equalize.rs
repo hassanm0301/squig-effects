@@ -3,11 +3,14 @@
 
 use crate::action::{Action, Format, Page};
 use crate::editor::{BandChange, Editor, FREQUENCY, MAX_BANDS, source};
-use crate::graph::{EQ_KEY, Item, Key, Kind, Line, Load, Weight, item_lines};
+use crate::graph::{
+    Baseline, Compensation, EQ_KEY, Item, Key, Kind, Line, Load, Weight, item_lines,
+};
 use crate::session::{Session, Tone};
 use crate::text::{self, Text};
 use squig_core::autoeq::{self, Options};
 use squig_core::color::curve_color;
+use squig_core::customize::Values;
 use squig_core::grid::nearest_index;
 use squig_core::{Band, Curve, FilterKind, apo, filter};
 use squig_easyfx::EqSettings;
@@ -74,6 +77,28 @@ impl Session {
         for key in missing {
             self.load(key);
         }
+        let parent = self.editor.as_ref().map(|editor| editor.parent.key);
+        if let Some(parent) = parent {
+            self.load_compensation(parent);
+        }
+    }
+
+    /// Brings back what an EQ was made for.
+    pub(crate) fn set_context(&mut self, eq: &SavedEq) {
+        self.set_equalizer_target(&eq.target, Some(&eq.target_adjustments));
+        let look = self.look();
+        if let Some(Editor { parent, .. }) = &mut self.editor
+            && !eq.compensation.is_empty()
+            && parent.compensation.as_ref().is_none_or(|c| c.name != eq.compensation)
+        {
+            parent.compensation = Some(Compensation {
+                name: eq.compensation.clone(),
+                curve: None,
+            });
+            parent.prepare(&look);
+            let key = parent.key;
+            self.load_compensation(key);
+        }
     }
 
     pub(crate) fn equalize(&mut self, key: Key) {
@@ -106,7 +131,7 @@ impl Session {
         self.page = Page::Equalizer;
         self.load_missing();
         if let Some(entry) = newest {
-            self.set_equalizer_target(&entry.eq.target);
+            self.set_context(&entry.eq);
         }
     }
 
@@ -140,14 +165,25 @@ impl Session {
         self.load(key);
     }
 
-    pub(crate) fn set_equalizer_target(&mut self, name: &str) {
+    /// Without values the target gets those it has on *Browse*.
+    pub(crate) fn set_equalizer_target(&mut self, name: &str, values: Option<&Values>) {
+        let look = self.look();
         let Some(editor) = &self.editor else {
             return;
         };
-        if editor.target.as_ref().is_some_and(|t| t.name == name) {
+        let repo = Arc::clone(&editor.parent.repo);
+        // The site may have changed which targets can be adjusted since the EQ was saved.
+        let values = values
+            .filter(|_| repo.config.customizer.start(name).is_some())
+            .cloned()
+            .or_else(|| self.first_values(&repo, name));
+        if let Some(target) = self.editor.as_mut().and_then(|e| e.target.as_mut())
+            && target.name == name
+        {
+            target.adjustments = values;
+            target.prepare(&look);
             return;
         }
-        let repo = Arc::clone(&editor.parent.repo);
         let target = if name.is_empty() {
             None
         } else if let Some(shown) = self.shown_target(&repo, name).cloned() {
@@ -162,6 +198,11 @@ impl Session {
                 color,
             ))
         };
+        let target = target.map(|mut target| {
+            target.adjustments = values;
+            target.prepare(&look);
+            target
+        });
         if let Some(editor) = &mut self.editor {
             editor.target = target;
         }
@@ -190,7 +231,7 @@ impl Session {
                 if let Some(editor) = &mut self.editor {
                     editor.open(&entry);
                 }
-                self.set_equalizer_target(&entry.eq.target);
+                self.set_context(&entry.eq);
             }
             Err(error) => self.say(Tone::Error, Text::from(&error)),
         }
@@ -435,17 +476,19 @@ impl Session {
         editor.is_some_and(|editor| self.graph.phones().any(|item| editor.has_parent(item)))
     }
 
-    pub(crate) fn baseline_key(&self) -> Option<Key> {
+    pub(crate) fn shown_baseline(&self) -> Option<Baseline> {
         // Nobody could edit the equalized curve as a straight line.
-        let hidden = self.page == Page::Equalizer && self.graph.baseline == Some(EQ_KEY);
+        let eq = Some(Baseline::Curve(EQ_KEY));
+        let hidden = self.page == Page::Equalizer && self.graph.baseline == eq;
         self.graph.baseline.filter(|_| !hidden)
     }
 
     /// The curve that is drawn as a straight line.
     pub(crate) fn baseline(&self) -> Option<Curve> {
-        match self.baseline_key()? {
-            EQ_KEY => self.eq_curve(),
-            key => self.graph.get(key)?.average(),
+        match self.shown_baseline()? {
+            Baseline::Curve(EQ_KEY) => self.eq_curve(),
+            Baseline::Curve(key) => self.graph.get(key)?.average(),
+            Baseline::Plain(key) => self.graph.get(key)?.plain(),
         }
     }
 
@@ -458,10 +501,11 @@ impl Session {
 
     /// Every line on the graph, back to front.
     pub(crate) fn lines(&self) -> Vec<Line> {
-        let mut lines = Vec::new();
+        let bounds = self.graph.bounds.iter();
+        let mut lines: Vec<Line> = bounds.flat_map(item_lines).collect();
         if let (Page::Equalizer, Some(editor)) = (self.page, &self.editor) {
             let average = |item: &Item| {
-                let line = Line::new(item.key, item.name.clone(), item.color(), item.average()?);
+                let line = Line::new(item.key, item.label(), item.color(), item.average()?);
                 Some(line)
             };
             if let Some(line) = editor.target.as_ref().and_then(average) {

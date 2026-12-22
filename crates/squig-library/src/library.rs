@@ -5,6 +5,7 @@ use crate::files::write_atomic;
 use crate::names::{MAX_NAME, clean};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use squig_core::customize::Values;
 use squig_core::{Band, apo};
 use std::fs;
 use std::io;
@@ -60,6 +61,12 @@ pub struct SavedEq {
     /// Name of the target the EQ was made for. Empty if there was none.
     #[serde(default)]
     pub target: String,
+    /// How the target was adjusted.
+    #[serde(default, skip_serializing_if = "Values::is_empty")]
+    pub target_adjustments: Values,
+    /// Name of the target that was subtracted from the measurement. Empty if there was none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub compensation: String,
     pub preamp: Preamp,
     pub bands: Vec<Band>,
 }
@@ -101,6 +108,8 @@ impl SavedEq {
             modified: now,
             source,
             target: target.to_owned(),
+            target_adjustments: Values::new(),
+            compensation: String::new(),
             preamp,
             bands,
         }

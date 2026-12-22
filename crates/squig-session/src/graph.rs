@@ -5,12 +5,15 @@ use crate::text::Text;
 use serde::{Deserialize, Serialize};
 use squig_core::color::curve_color;
 use squig_core::curve::has_imbalance;
+use squig_core::customize::Values;
 use squig_core::grid::nearest_index;
+use squig_core::labels::{self, Label};
 use squig_core::plot::{Plot, Scale, Tick, Zoom};
 use squig_core::smooth::Smoother;
 use squig_core::{Band, Curve, Normalization, filter, grid};
 use squig_repo::phonebook::Phone;
 use squig_repo::{Channel, OpenRepo, Variant};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Identifies a curve for as long as the app runs.
@@ -26,6 +29,32 @@ const REACH: f64 = 30.0;
 pub enum Kind {
     Phone { phone: Phone, variant: usize },
     Target,
+    /// The range of sound that most people like, around the target that the item is named after.
+    Bounds,
+}
+
+/// A target that is subtracted from a measurement.
+#[derive(Debug, Clone)]
+pub struct Compensation {
+    pub name: String,
+    /// Missing until it is loaded.
+    pub curve: Option<Curve>,
+}
+
+/// What is drawn as a straight line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Baseline {
+    Curve(Key),
+    /// A target without its adjustments.
+    Plain(Key),
+}
+
+impl Baseline {
+    pub fn key(self) -> Key {
+        match self {
+            Self::Curve(key) | Self::Plain(key) => key,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -64,6 +93,9 @@ pub struct Item {
     /// Number that the colour is made from. Negative for targets.
     pub color: i32,
     pub load: Load,
+    /// Values of a target that can be adjusted.
+    pub adjustments: Option<Values>,
+    pub compensation: Option<Compensation>,
     pub side: Side,
     pub sample: Sample,
     pub offset: f64,
@@ -80,6 +112,8 @@ struct Prepared {
     channels: Vec<Measured>,
     norm: f64,
     imbalance: bool,
+    /// The target without its adjustments, at the level where it would be drawn.
+    plain: Option<Curve>,
 }
 
 /// The smoothed samples of one side: -1 is left, 1 is right, 0 is neither.
@@ -124,6 +158,8 @@ impl Item {
             repo,
             color,
             load: Load::Loading,
+            adjustments: None,
+            compensation: None,
             side: Side::Both,
             sample: Sample::Average,
             offset: 0.0,
@@ -141,7 +177,19 @@ impl Item {
     pub fn variant(&self) -> Option<&Variant> {
         match &self.kind {
             Kind::Phone { phone, variant } => phone.variants.get(*variant),
-            Kind::Target => None,
+            Kind::Target | Kind::Bounds => None,
+        }
+    }
+
+    /// The name with the adjustments.
+    pub fn label(&self) -> String {
+        if matches!(self.kind, Kind::Bounds) {
+            return "Preference Bounds".to_owned();
+        }
+        let describe = |values| self.repo.config.customizer.describe(values);
+        match self.adjustments.as_ref().map(describe) {
+            Some(values) if !values.is_empty() => format!("{} ({values})", self.name),
+            _ => self.name.clone(),
         }
     }
 
@@ -162,6 +210,23 @@ impl Item {
             return;
         };
         let smoother = Smoother::new(look.smoothing, self.repo.config.smoothing_scale);
+        let subtracted = self.compensation.as_ref().and_then(|c| c.curve.as_ref());
+        let change = |raw: &Curve| {
+            let raw = match subtracted {
+                Some(curve) => raw.minus(curve),
+                None => raw.clone(),
+            };
+            match &self.adjustments {
+                Some(values) => self.repo.config.customizer.apply(&raw, values),
+                None => raw,
+            }
+        };
+        let plain = self.adjustments.as_ref().and_then(|_| {
+            let samples = channels.iter().flat_map(|channel| &channel.samples);
+            let samples: Vec<Curve> = samples.map(|raw| smoother.apply(raw)).collect();
+            let norm = look.normalization.offset(&samples);
+            Some(Curve::average(&samples)?.shifted(norm))
+        });
         let channels: Vec<Measured> = channels
             .iter()
             .map(|channel| Measured {
@@ -170,7 +235,11 @@ impl Item {
                     "R" => 1.0,
                     _ => 0.0,
                 },
-                samples: channel.samples.iter().map(|c| smoother.apply(c)).collect(),
+                samples: channel
+                    .samples
+                    .iter()
+                    .map(|raw| smoother.apply(&change(raw)))
+                    .collect(),
             })
             .collect();
         let all: Vec<Curve> = channels.iter().flat_map(|c| c.samples.clone()).collect();
@@ -184,6 +253,7 @@ impl Item {
                 .zip(side(1.0))
                 .is_some_and(|(l, r)| has_imbalance(&l, &r, self.repo.config.imbalance)),
             channels,
+            plain,
         };
     }
 
@@ -205,6 +275,11 @@ impl Item {
     pub fn average(&self) -> Option<Curve> {
         let all = self.prepared.channels.iter().flat_map(|c| &c.samples);
         Some(Curve::average(all)?.shifted(self.offset + self.prepared.norm))
+    }
+
+    /// A target without its adjustments, at the level where it would be drawn.
+    pub fn plain(&self) -> Option<Curve> {
+        Some(self.prepared.plain.as_ref()?.shifted(self.offset))
     }
 
     fn traces(&self) -> Vec<Trace> {
@@ -282,6 +357,8 @@ impl Item {
 pub enum Stroke {
     Solid,
     Dashed,
+    /// Only for the preference bounds, which are not a curve of their own.
+    Dotted,
 }
 
 /// How much a line stands out.
@@ -298,6 +375,8 @@ pub enum Weight {
 pub struct Line {
     pub key: Key,
     pub name: String,
+    /// The name without the side or sample.
+    pub title: String,
     pub color: String,
     pub stroke: Stroke,
     pub weight: Weight,
@@ -313,6 +392,7 @@ impl Line {
     pub fn new(key: Key, name: String, color: String, curve: Curve) -> Self {
         Self {
             key,
+            title: name.clone(),
             name,
             color,
             stroke: Stroke::Solid,
@@ -339,17 +419,23 @@ pub fn item_lines(item: &Item) -> Vec<Line> {
     item.traces()
         .into_iter()
         .map(|trace| {
-            let name = if trace.suffix.is_empty() {
-                item.name.clone()
-            } else {
-                format!("{} ({})", item.name, trace.suffix)
-            };
+            let mut name = item.label();
+            if !trace.suffix.is_empty() {
+                name = format!("{name} ({})", trace.suffix);
+            }
             let color = curve_color(item.color, trace.side).hex();
-            let line = Line::new(item.key, name, color, trace.curve);
-            if item.is_target() {
-                line.dashed()
-            } else {
-                line
+            let line = Line {
+                title: item.label(),
+                ..Line::new(item.key, name, color, trace.curve)
+            };
+            match item.kind {
+                Kind::Phone { .. } => line,
+                Kind::Target => line.dashed(),
+                Kind::Bounds => Line {
+                    stroke: Stroke::Dotted,
+                    color: item.color(),
+                    ..line
+                },
             }
         })
         .collect()
@@ -368,8 +454,10 @@ pub fn eq_response(bands: &[Band], sample_rate: f64, smoothing: f64, scale: f64)
 #[derive(Debug, Default)]
 pub struct Graph {
     pub items: Vec<Item>,
-    /// The curve that is drawn as a straight line.
-    pub baseline: Option<Key>,
+    pub bounds: Option<Item>,
+    pub baseline: Option<Baseline>,
+    /// The target whose adjustments are shown.
+    pub adjusting: Option<Key>,
     /// Left, top, width and height of the plot in pixels.
     pub area: [f64; 4],
     /// Room that a number below the graph needs.
@@ -377,7 +465,18 @@ pub struct Graph {
     pub zoom: Zoom,
     /// The lines as they were last drawn.
     pub lines: Vec<Line>,
+    /// Width and height of each curve's name, measured by the interface.
+    pub label_sizes: BTreeMap<String, (f64, f64)>,
     revision: u32,
+}
+
+/// A name next to its curve.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Tag {
+    pub name: String,
+    pub color: String,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Graph {
@@ -399,6 +498,15 @@ impl Graph {
         }
     }
 
+    /// The target that the user adjusts: the chosen one or the newest.
+    pub fn adjusted(&self) -> Option<&Item> {
+        let can_adjust = |item: &&Item| item.adjustments.is_some();
+        let chosen = self.adjusting.and_then(|key| self.get(key));
+        chosen
+            .filter(can_adjust)
+            .or_else(|| self.items.iter().rev().find(can_adjust))
+    }
+
     pub fn remove(&mut self, key: Key) {
         self.items.retain(|i| i.key != key);
         self.tidy();
@@ -406,9 +514,12 @@ impl Graph {
 
     /// Several headphones are shown as averages, a single one with both sides.
     pub fn tidy(&mut self) {
-        let shown = |key: &Key| *key == EQ_KEY || self.get(*key).is_some();
-        let baseline = self.baseline.filter(shown);
-        self.baseline = baseline;
+        let shown = |key: Key| key == EQ_KEY || self.get(key).is_some();
+        self.baseline = match self.baseline {
+            Some(baseline) if shown(baseline.key()) => Some(baseline),
+            Some(Baseline::Plain(_)) => self.adjusted().map(|item| Baseline::Plain(item.key)),
+            _ => None,
+        };
         let several = self.phones().count() > 1;
         let (from, to) = if several {
             (Side::Both, Side::Average)
@@ -451,6 +562,42 @@ impl Graph {
     }
 }
 
+/// The names of all curves, each in a free place near its lines.
+pub fn tags(lines: &[Line], sizes: &BTreeMap<String, (f64, f64)>, plot: &Plot) -> Vec<Tag> {
+    let mut names: Vec<(Tag, Label)> = Vec::new();
+    let mut keys: Vec<Key> = Vec::new();
+    for line in lines.iter().filter(|line| line.stroke != Stroke::Dotted) {
+        let curve = line.curve.levels().to_vec();
+        if let Some(index) = keys.iter().position(|key| *key == line.key) {
+            names[index].1.curves.push(curve);
+            continue;
+        }
+        let Some(&(width, height)) = sizes.get(&line.title) else {
+            continue;
+        };
+        keys.push(line.key);
+        let tag = Tag {
+            name: line.title.clone(),
+            color: line.color.clone(),
+            x: 0.0,
+            y: 0.0,
+        };
+        let label = Label {
+            curves: vec![curve],
+            width,
+            height,
+        };
+        names.push((tag, label));
+    }
+    let (mut tags, labels): (Vec<Tag>, Vec<Label>) = names.into_iter().unzip();
+    for (tag, (x, y)) in tags.iter_mut().zip(labels::place(plot, &labels)) {
+        let (width, height) = sizes.get(&tag.name).copied().unwrap_or_default();
+        tag.x = x.clamp(plot.left, (plot.left + plot.width - width).max(plot.left));
+        tag.y = y.clamp(plot.top, (plot.top + plot.height - height).max(plot.top));
+    }
+    tags
+}
+
 /// The levels at the pointer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Readout {
@@ -479,13 +626,12 @@ pub fn readout(lines: &[Line], plot: &Plot, x: f64, y: f64) -> Option<Readout> {
     let index = nearest_index(plot.freq_at(x));
     let frequency = grid()[index];
     let distance = |line: &Line| (plot.y(line.curve.levels()[index]) - y).abs();
-    let nearest = lines
-        .iter()
+    let lines = || lines.iter().filter(|line| line.stroke != Stroke::Dotted);
+    let nearest = lines()
         .filter(|line| distance(line) <= REACH)
         .min_by(|a, b| distance(a).total_cmp(&distance(b)))
         .map(|line| line.key);
-    let mut levels: Vec<Level> = lines
-        .iter()
+    let mut levels: Vec<Level> = lines()
         .map(|line| Level {
             name: line.name.clone(),
             color: line.color.clone(),

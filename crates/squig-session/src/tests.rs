@@ -847,3 +847,175 @@ fn opens_a_saved_eq_of_another_repo() {
     assert_eq!(bench.eq()["error"]["text"], crate::text::REPO_OFFLINE);
     assert_eq!(bench.band(5).gain, 4.0);
 }
+
+#[test]
+fn adjusts_targets_as_the_site_does() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let hint = &bench.view(Section::Targets)["adjustable"];
+    assert_eq!(hint, &json!(["Diffuse Field", "Living Room"]));
+    bench.send(json!({"action": "toggleTarget", "name": "Diffuse Field"}));
+
+    // The site's own values apply from the start, and the target without them is the baseline.
+    let name = "Diffuse Field (Tilt: -0.8 dB/oct, Bass: 4 dB)";
+    assert_eq!(bench.line_names()[1], name);
+    assert_eq!(bench.view(Section::Graph)["baseline"], "Diffuse Field");
+    let level = |bench: &Bench, freq: f64| {
+        let line = &bench.session.graph.lines[1];
+        line.curve.levels()[squig_core::grid::nearest_index(freq)]
+    };
+    let slope = level(&bench, 5000.0) - level(&bench, 10000.0);
+    assert!((slope - 0.8).abs() < 0.01, "{slope}");
+
+    let adjust = bench.view(Section::Targets)["adjust"].clone();
+    let key = adjust["key"].clone();
+    assert_eq!(adjust["controls"][0]["value"], -0.8);
+    assert_eq!(adjust["baseline"], true);
+    bench.send(json!({"action": "adjust", "key": key, "id": "tilt", "value": -2.0}));
+    let slope = level(&bench, 5000.0) - level(&bench, 10000.0);
+    assert!((slope - 2.0).abs() < 0.01, "{slope}");
+
+    // A link brings the values back. Other targets of the site use the same ones.
+    let link = bench.view(Section::Curves)["link"].clone();
+    let link = link.as_str().unwrap().to_owned();
+    assert!(link.ends_with("Custom_Tilt&bass=4&tilt=-2&treble=0&ear=0"));
+    bench.send(json!({"action": "toggleTarget", "name": "Living Room"}));
+    let name = "Living Room (Tilt: -2 dB/oct, Bass: 4 dB)";
+    assert_eq!(bench.line_names()[2], name);
+    bench.send(json!({"action": "adjustPreset", "key": key}));
+    assert_eq!(bench.line_names()[1], "Diffuse Field");
+    assert_eq!(
+        bench.view(Section::Targets)["adjust"]["key"],
+        key,
+        "the target that was changed stays selected"
+    );
+    bench.send(json!({"action": "openLink", "link": link}));
+    let name = "Diffuse Field (Tilt: -2 dB/oct, Bass: 4 dB)";
+    assert_eq!(bench.line_names()[1], name);
+    assert_eq!(bench.line_names().len(), 4);
+
+    // Without the target there is no baseline any more.
+    bench.send(json!({"action": "toggleTarget", "name": "Diffuse Field"}));
+    assert_eq!(bench.view(Section::Graph)["baseline"], Value::Null);
+    assert_eq!(bench.view(Section::Targets)["adjust"], Value::Null);
+}
+
+#[test]
+fn equalizes_to_an_adjusted_target() {
+    let mut bench = Bench::new();
+    bench.open_equalizer();
+    bench.send(json!({"action": "equalizerTarget", "name": "Diffuse Field"}));
+    let label = |bench: &Bench| bench.line_names()[0].clone();
+    assert_eq!(
+        label(&bench),
+        "Diffuse Field (Tilt: -0.8 dB/oct, Bass: 4 dB)"
+    );
+    // A change on Browse arrives here too.
+    bench.send(json!({"action": "toggleTarget", "name": "Diffuse Field"}));
+    let key = bench.view(Section::Targets)["adjust"]["key"].clone();
+    bench.send(json!({"action": "adjustPreset", "key": key, "name": "Harman 2025 MoA C2 Filters"}));
+    let harman = "Diffuse Field (Bass: 2 dB, Ear: -0.1 dB, Treble: 0.1 dB)";
+    assert_eq!(label(&bench), harman);
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "saveEq"}));
+    let path = bench.eq()["path"].clone();
+
+    let mut bench = bench.restart();
+    bench.send(json!({"action": "openSaved", "path": path}));
+    assert_eq!(bench.eq()["target"], "Diffuse Field");
+    assert_eq!(label(&bench), harman);
+}
+
+#[test]
+fn shows_preference_bounds() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    assert_eq!(bench.view(Section::Graph)["hasBounds"], true);
+    bench.send(json!({"action": "bounds", "on": true}));
+    let lines = bench.view(Section::Graph)["lines"].clone();
+    let dotted = |line: &&Value| line["stroke"] == "dotted";
+    let count = lines.as_array().unwrap().iter().filter(dotted).count();
+    assert_eq!(count, 2);
+    // They lie around the plain target, which is a straight line now.
+    assert_eq!(bench.view(Section::Graph)["baseline"], "Diffuse Field");
+    let bounds = &bench.session.graph.lines[..2];
+    let at = squig_core::grid::nearest_index(40.0);
+    let gap = bounds[0].curve.levels()[at] - bounds[1].curve.levels()[at];
+    assert!((5.0..9.0).contains(&gap), "{gap}");
+    // They are no curves of their own.
+    let rows = bench.view(Section::Curves)["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    bench.send(json!({"action": "area", "left": 0.0, "top": 0.0, "width": 800.0, "height": 300.0}));
+    let readout: Value = serde_json::from_str(&bench.session.readout(400.0, 150.0)).unwrap();
+    assert_eq!(readout["levels"].as_array().unwrap().len(), 4);
+
+    bench.send(json!({"action": "bounds", "on": false}));
+    assert_eq!(bench.view(Section::Graph)["bounds"], false);
+    assert_eq!(bench.line_names().len(), 4);
+}
+
+#[test]
+fn compensates_a_measurement() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let row = bench.view(Section::Curves)["rows"][0].clone();
+    assert_eq!(row["compensations"], json!(["Coupler Difference"]));
+    let key = row["key"].clone();
+    let level = |bench: &Bench, freq: f64| {
+        let curve = bench.session.graph.items[1].average().unwrap();
+        curve.levels()[squig_core::grid::nearest_index(freq)]
+    };
+    let before = level(&bench, 8000.0) - level(&bench, 700.0);
+    bench.send(json!({"action": "compensate", "key": key, "target": "Coupler Difference"}));
+    let after = level(&bench, 8000.0) - level(&bench, 700.0);
+    // Smoothing rounds the peak of 3 dB a little.
+    assert!((before - after - 3.0).abs() < 0.3, "{before} {after}");
+
+    // An EQ for the corrected curve finds it again.
+    bench.send(json!({"action": "equalize", "key": key}));
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "saveEq"}));
+    let path = bench.eq()["path"].clone();
+    let mut bench = bench.restart();
+    bench.send(json!({"action": "openSaved", "path": path}));
+    let editor = bench.session.editor.as_ref().unwrap();
+    let compensation = editor.parent.compensation.as_ref().unwrap();
+    assert_eq!(compensation.name, "Coupler Difference");
+    assert!(compensation.curve.is_some());
+
+    // A target that is missing changes nothing.
+    let key = bench.view(Section::Curves)["rows"][0]["key"].clone();
+    bench.send(json!({"action": "page", "page": "browse"}));
+    bench.send(json!({"action": "compensate", "key": key, "target": "Nothing"}));
+    let row = &bench.view(Section::Curves)["rows"][0];
+    assert_eq!(row["compensation"], Value::Null);
+    assert_eq!(bench.messages(), [crate::text::REPO_NOT_FOUND]);
+}
+
+#[test]
+fn names_the_curves() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    bench.send(json!({"action": "area", "left": 40.0, "top": 0.0, "width": 800.0, "height": 300.0}));
+    let titles: Vec<Value> = bench.view(Section::Graph)["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| line["title"].clone())
+        .collect();
+    assert_eq!(
+        titles,
+        ["Studio", "Aurora One (Leather Pads)", "Aurora One (Leather Pads)"]
+    );
+    let sizes = json!({"Studio": [40.0, 18.0], "Aurora One (Leather Pads)": [150.0, 18.0]});
+    bench.send(json!({"action": "labelSizes", "sizes": sizes}));
+    assert_eq!(bench.view(Section::Graph)["tags"], json!([]));
+    bench.send(json!({"action": "labels", "on": true}));
+    let tags = bench.view(Section::Graph)["tags"].as_array().unwrap().clone();
+    assert_eq!(tags.len(), 2);
+    for tag in &tags {
+        let (x, y) = (tag["x"].as_f64().unwrap(), tag["y"].as_f64().unwrap());
+        assert!((40.0..=840.0).contains(&x) && (0.0..=282.0).contains(&y));
+    }
+    assert!(bench.restart().session.settings.graph.labels);
+}

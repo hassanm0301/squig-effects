@@ -155,7 +155,10 @@ Q 0.5–2, gain ±12 dB, 10 bands. Limits as on the site: 20–20,000 Hz, Q 0.1�
 worker thread with a cancel button.
 
 **Custom tilt** (`updateDF`): low shelf 164 Hz Q 0.4 (bass), peak 3000 Hz Q 2 (ear), high shelf 4304 Hz Q 0.41
-(treble), then `tilt * log2(f)` added to the diffuse-field target.
+(treble), then `tilt * log2(f)` added to a target of the site's `tiltableTargets`. Such a target always starts with the
+site's own values (`default_tilt` and so on, not zero on 33 of 152 sites), and with `dfBaseline` the same target without
+adjustments becomes the baseline. modernGraphTool sites define their own filters, presets and first values per target
+(`TARGET_CUSTOMIZER`).
 
 **Compensation** (`handleComp`, `updateChannels`), **imbalance warning** (`hasImbalance`) and **preference bounds**
 (`loadPrefBounds`, `prepPrefBounds`) follow the source.
@@ -338,13 +341,13 @@ There is exactly one root. Per-repo locations are not offered.
   "created": "2026-12-22T16:00:00Z", "modified": "2026-12-22T16:10:00Z",
   "source": { "repo": "earphonesarchive-headphones", "url": "https://earphonesarchive.squig.link/headphones/",
               "brand": "Sennheiser", "model": "HD490 Pro", "file": "Sennheiser HD490 Pro (Mixing Pads) (center)" },
-  "target": "5128 DF Target",
+  "target": "5128 DF", "target_adjustments": { "tilt": -1.0 }, "compensation": "KEMAR DF",
   "preamp": { "auto": true, "db": -4.2 },
   "bands": [ { "enabled": true, "type": "PK", "freq": 105.0, "gain": 3.0, "q": 0.7 } ]
 }
 ```
 
-Band types are `PK`, `LSQ` and `HSQ`. A file with a newer `format` is shown but not opened. Files the app does not
+`target_adjustments` and `compensation` are left out when they are not used. Band types are `PK`, `LSQ` and `HSQ`. A file with a newer `format` is shown but not opened. Files the app does not
 recognise are left alone and never deleted.
 
 **Changing the root** asks *Move existing EQs* or *Use the new folder as it is*. A move copies everything, compares
@@ -414,7 +417,8 @@ Reusing parts of it is allowed by its licence, with notices kept.
   Search is fuzzy over brand and name.
 - **Content**, two cards. *On the graph*: one row per curve with colour, name, variant picker, L / R / Average, sample
   picker where present, offset, baseline, compensation, hide, remove, imbalance warning, review score, price and links.
-  *Targets*: the repo's groups as toggle buttons, then *Custom tilt* with tilt, bass, ear and treble boxes.
+  *Targets*: the repo's groups as toggle buttons, then the adjustments of a target that allows them: tilt, bass, ear and
+  treble boxes (or the site's own filters), presets and *Reset*.
 - **Bottom actions**: *Add measurement file*, *Equalize* (opens *Equalizer* for the selected model).
 - Always show the repo's name and a link to its website.
 
