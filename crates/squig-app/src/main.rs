@@ -40,6 +40,11 @@ fn main() -> ExitCode {
     }
 
     prepare_environment();
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_writer(std::io::stderr)
+        .without_time()
+        .init();
     let mut app = QApplication::new();
     theme::force_dark();
     if let Some(mut app) = app.as_mut() {

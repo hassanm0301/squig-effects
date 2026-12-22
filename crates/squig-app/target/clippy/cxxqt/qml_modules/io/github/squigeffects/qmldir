@@ -1,0 +1,34 @@
+module io.github.squigeffects
+optional plugin io_github_squigeffects
+classname io_github_squigeffects_plugin
+typeinfo plugin.qmltypes
+prefer :/qt/qml/io/github/squigeffects/
+singleton App 1.0 qml/App.qml
+ApplyDialog 1.0 qml/ApplyDialog.qml
+Band 1.0 qml/Band.qml
+BandDialog 1.0 qml/BandDialog.qml
+BandPoint 1.0 qml/BandPoint.qml
+BrowsePage 1.0 qml/BrowsePage.qml
+BrowseSidebar 1.0 qml/BrowseSidebar.qml
+Card 1.0 qml/Card.qml
+ContentArea 1.0 qml/ContentArea.qml
+CurveRow 1.0 qml/CurveRow.qml
+Delayed 1.0 qml/Delayed.qml
+EqualizerPage 1.0 qml/EqualizerPage.qml
+EqualizerSidebar 1.0 qml/EqualizerSidebar.qml
+Footer 1.0 qml/Footer.qml
+Graph 1.0 qml/Graph.qml
+GraphToolBar 1.0 qml/GraphToolBar.qml
+LibraryPage 1.0 qml/LibraryPage.qml
+LinkDialog 1.0 qml/LinkDialog.qml
+Main 1.0 qml/Main.qml
+MessageList 1.0 qml/MessageList.qml
+NumberBox 1.0 qml/NumberBox.qml
+PreferencesView 1.0 qml/PreferencesView.qml
+RepoDialog 1.0 qml/RepoDialog.qml
+RowButton 1.0 qml/RowButton.qml
+Screenshot 1.0 qml/Screenshot.qml
+ShortcutsDialog 1.0 qml/ShortcutsDialog.qml
+Splitter 1.0 qml/Splitter.qml
+StatusBar 1.0 qml/StatusBar.qml
+UnsavedDialog 1.0 qml/UnsavedDialog.qml
