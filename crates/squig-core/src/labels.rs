@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Finds a free place next to each curve for its name, as the website does.
+//! Finds a free place next to each curve for its name, as the website does. Unlike there, names never cover each
+//! other.
 
 use crate::grid::grid;
 use crate::plot::Plot;
@@ -44,35 +45,50 @@ pub fn place(plot: &Plot, labels: &[Label]) -> Vec<(f64, f64)> {
         })
         .collect();
 
-    let mut fallback_row = 0;
-    labels
-        .iter()
-        .enumerate()
-        .map(|(own, label)| {
-            let points = window(label.width);
-            let height = label.height / plot.pixels_per_db();
-            let ranges: Vec<[Vec<f64>; 2]> = extremes
-                .iter()
-                .map(|[low, high]| {
-                    [
-                        sliding(low, points, f64::min),
-                        sliding(high, points, f64::max),
-                    ]
-                })
-                .collect();
-            match best_spot(plot, &ranges, own, height) {
-                Some((i, level)) => (plot.x(grid()[first + i]), plot.y(level)),
-                None => {
-                    fallback_row += 1;
-                    let row = f64::from(fallback_row - 1);
-                    (
-                        plot.left + 45.0,
-                        plot.top + 10.0 + (label.height + 10.0) * row,
-                    )
-                }
-            }
-        })
-        .collect()
+    let mut places: Vec<(f64, f64)> = Vec::new();
+    for (own, label) in labels.iter().enumerate() {
+        let is_free = |(x, y): (f64, f64)| {
+            places.iter().zip(labels).all(|(place, other)| {
+                x >= place.0 + other.width
+                    || place.0 >= x + label.width
+                    || y >= place.1 + other.height
+                    || place.1 >= y + label.height
+            })
+        };
+        let points = window(label.width);
+        let height = label.height / plot.pixels_per_db();
+        let ranges: Vec<[Vec<f64>; 2]> = extremes
+            .iter()
+            .map(|[low, high]| {
+                [
+                    sliding(low, points, f64::min),
+                    sliding(high, points, f64::max),
+                ]
+            })
+            .collect();
+        let at = |i: usize, level: f64| (plot.x(grid()[first + i]), plot.y(level));
+        let place = match best_spot(plot, &ranges, own, height, |i, level| is_free(at(i, level))) {
+            Some((i, level)) => at(i, level),
+            None => anywhere(plot, label, is_free),
+        };
+        places.push(place);
+    }
+    places
+}
+
+/// The first free place in the plot, column by column from the top left. The corner if the plot is full.
+fn anywhere(plot: &Plot, label: &Label, is_free: impl Fn((f64, f64)) -> bool) -> (f64, f64) {
+    let steps = |start: f64, end: f64, step: f64| {
+        let count = ((end - start) / step).max(0.0) as usize;
+        (0..=count).map(move |i| start + step * i as f64)
+    };
+    let corner = (plot.left + 45.0, plot.top + 10.0);
+    let right = plot.left + plot.width - label.width;
+    let bottom = plot.top + plot.height - label.height;
+    steps(corner.0, right, 40.0)
+        .flat_map(|x| steps(corner.1, bottom, label.height.max(1.0) / 2.0).map(move |y| (x, y)))
+        .find(|place| is_free(*place))
+        .unwrap_or(corner)
 }
 
 /// With a single curve the label goes to the top left, moved down if the curve is in the way.
@@ -109,13 +125,14 @@ fn sliding(values: &[f64], size: usize, pick: fn(f64, f64) -> f64) -> Vec<f64> {
     result
 }
 
-/// Scores every position below and above the curve. Returns a window index and the level of the
+/// Scores every free position below and above the curve. Returns a window index and the level of the
 /// label's top edge.
 fn best_spot(
     plot: &Plot,
     ranges: &[[Vec<f64>; 2]],
     own: usize,
     height: f64,
+    is_free: impl Fn(usize, f64) -> bool,
 ) -> Option<(usize, f64)> {
     let soften = |x: f64| x / (1.0 + x * x).sqrt();
     let mut best = 0.0;
@@ -163,10 +180,12 @@ fn best_spot(
             let after = space.get(i + 15).copied().unwrap_or(0.0);
             score *= soften(0.2 + (before + after).max(0.0));
             if score > best {
-                let level = edge[i.min(count - 1)] + if side == 0 { 0.0 } else { height };
-                if plot.level.0 + height <= level && level <= plot.level.1 {
+                let i = i.min(count - 1);
+                let level = edge[i] + if side == 0 { 0.0 } else { height };
+                let is_inside = plot.level.0 + height <= level && level <= plot.level.1;
+                if is_inside && is_free(i, level) {
                     best = score;
-                    spot = Some((i.min(count - 1), level));
+                    spot = Some((i, level));
                 }
             }
         }
@@ -222,6 +241,32 @@ mod tests {
                 "{y} and {line}"
             );
             assert!(*x >= p.left && x + 120.0 <= p.left + p.width + 1.0);
+        }
+    }
+
+    #[test]
+    fn labels_do_not_cover_each_other() {
+        let wave = |shift: f64| Label {
+            curves: vec![
+                (0..GRID_LEN)
+                    .map(|i| 60.0 + shift + 3.0 * (i as f64 / 60.0).sin())
+                    .collect(),
+            ],
+            width: 280.0,
+            height: 18.0,
+        };
+        let labels: Vec<Label> = (0..8).map(|n| wave(f64::from(n) / 4.0)).collect();
+        let low = Plot {
+            height: 110.0,
+            ..plot()
+        };
+        let places = [place(&plot(), &labels), place(&low, &labels)].concat();
+        for (i, a) in places.iter().enumerate() {
+            assert!(i < 8 || a.1 + 18.0 <= low.top + low.height, "{a:?}");
+            for b in &places[i / 8 * 8..i] {
+                let apart = (a.0 - b.0).abs() >= 280.0 || (a.1 - b.1).abs() >= 18.0;
+                assert!(apart, "{a:?} covers {b:?}");
+            }
         }
     }
 
