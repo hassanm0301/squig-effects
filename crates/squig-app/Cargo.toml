@@ -13,6 +13,13 @@ name = "squig-effects"
 path = "src/main.rs"
 
 [dependencies]
+squig-easyfx.workspace = true
+squig-library.workspace = true
+squig-repo.workspace = true
+squig-session.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_full"] }

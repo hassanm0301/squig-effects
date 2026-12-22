@@ -1,15 +1,128 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import io.github.squigeffects
 
-Kirigami.Page {
-    title: qsTr("Browse")
+Controls.ScrollView {
+    id: page
 
-    Kirigami.PlaceholderMessage {
-        anchors.centerIn: parent
-        width: parent.width - Kirigami.Units.gridUnit * 4
-        icon.name: "audio-headphones-symbolic"
-        text: qsTr("No repo chosen")
-        explanation: qsTr("Choose a repo to see its headphones and earphones.")
+    /// The row under the pointer.
+    property int hoveredKey: -1
+
+    contentWidth: availableWidth
+
+    ColumnLayout {
+        width: page.availableWidth
+        spacing: Kirigami.Units.largeSpacing
+
+        Card {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: 0
+            title: qsTr("On the Graph")
+
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                visible: App.curves.rows.length === 0
+                text: qsTr("Click a model in the list to show it. Hold Ctrl or press + to compare several.")
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+            }
+            Repeater {
+                model: App.curves.rows.length
+
+                ColumnLayout {
+                    id: entry
+
+                    required property int index
+
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Kirigami.Separator {
+                        Layout.fillWidth: true
+                        visible: entry.index > 0
+                        opacity: 0.5
+                    }
+                    CurveRow {
+                        Layout.fillWidth: true
+                        index: entry.index
+                        onHoveredChanged: page.hoveredKey = hovered ? row.key : -1
+                    }
+                }
+            }
+        }
+
+        Card {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.topMargin: 0
+            title: qsTr("Targets")
+            visible: App.targets.groups.length > 0
+
+            Repeater {
+                model: App.targets.groups.length
+
+                RowLayout {
+                    id: group
+
+                    required property int index
+                    readonly property var entry: App.targets.groups[index] ?? { "name": "", "targets": [] }
+
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Controls.Label {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        text: group.entry.name
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+
+                        Repeater {
+                            model: group.entry.targets.length
+
+                            Controls.Button {
+                                required property int index
+                                readonly property var target: group.entry.targets[index] ?? { "name": "", "shown": false }
+
+                                text: App.label(target.name)
+                                Accessible.name: target.name
+                                checkable: true
+                                checked: target.shown
+                                onClicked: App.send("toggleTarget", { "name": target.name })
+                                onToggled: checked = Qt.binding(() => target.shown)
+                            }
+                        }
+                    }
+                }
+            }
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                visible: App.targets.rig !== null
+                text: qsTr("Measured with: %1").arg(App.targets.rig ?? "")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.smallFont
+                color: Kirigami.Theme.disabledTextColor
+            }
+        }
+
+        Item {
+            Layout.fillHeight: true
+        }
     }
 }

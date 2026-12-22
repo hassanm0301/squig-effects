@@ -18,4 +18,7 @@ mkdir -p "$module"
 cp "$generated"/qmldir "$generated"/*.qmltypes "$module"
 ln -s "$PWD/crates/squig-app/qml" "$module/qml"
 
-"$lint" --max-warnings 0 -I "$imports" -I "$qml" crates/squig-app/qml/*.qml
+shopt -s extglob
+"$lint" --max-warnings 0 -I "$imports" -I "$qml" crates/squig-app/qml/!(App).qml
+# The description that declares the singleton is not next to the file, which qmllint takes for a mistake.
+"$lint" --max-warnings 0 --import disable -I "$imports" -I "$qml" crates/squig-app/qml/App.qml

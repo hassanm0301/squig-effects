@@ -23,6 +23,10 @@ pub struct Options {
     pub screenshot: Option<(String, String)>,
     /// QML file that drives the window, for development.
     pub script: String,
+    /// Use made-up data and neither the network nor EasyEffects.
+    pub sample: bool,
+    /// Size of the window instead of the saved one.
+    pub size: Option<(u32, u32)>,
     pub unknown: Option<String>,
 }
 
@@ -37,7 +41,15 @@ impl Options {
                 "--screenshot" => {
                     options.screenshot = args.next().zip(args.next());
                     options.script = SCREENSHOT_SCRIPT.to_owned();
+                    options.sample = true;
                 }
+                "--size" => {
+                    options.size = args.next().and_then(|size| {
+                        let (width, height) = size.split_once('x')?;
+                        width.parse().ok().zip(height.parse().ok())
+                    });
+                }
+                "--sample" => options.sample = true,
                 "--script" => options.script = args.next().unwrap_or_default(),
                 link if link.starts_with("http://") || link.starts_with("https://") => {
                     options.link = Some(arg);
@@ -73,5 +85,7 @@ mod tests {
             ("browse".into(), "/tmp/a.png".into())
         );
         assert_eq!(shot.script, SCREENSHOT_SCRIPT);
+        assert_eq!(parse("--size 800x560").size, Some((800, 560)));
+        assert!(shot.sample && !parse("--script a.qml").sample);
     }
 }

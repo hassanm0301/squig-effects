@@ -1497,6 +1497,13 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "cxx-qt-lib-extras",
+ "serde_json",
+ "squig-easyfx",
+ "squig-library",
+ "squig-repo",
+ "squig-session",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]
