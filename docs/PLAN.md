@@ -11,7 +11,7 @@ design decisions. **[verified]** marks facts tested on 2026-12-22 with EasyEffec
 
 | Topic | Decision |
 | --- | --- |
-| Language | Rust for all logic. QML for screens. One small C++ file, only for the dark theme (section 4.2) |
+| Language | Rust for all logic. QML for screens. One small C++ file, only for the dark theme (section 7.2) |
 | GUI | Qt 6 + Kirigami + kirigami-addons through `cxx-qt` 0.10, built with plain `cargo build` |
 | Theme | Dark only, whatever the desktop uses. No theme setting |
 | Layout | EasyEffects structure: header, graph on top, list on the left, editor on the right, bottom toolbar |
@@ -120,8 +120,9 @@ same change to both sides. Items ending in ` Target` are targets. `Custom Tilt` 
 
 ## 3. Graph and EQ maths
 
-Port the website's functions literally, from HarutoHiroki/PublicGraphTool (MIT) `graphtool.js` and `equalizer.js`,
-which build on mlochbaum/CrinGraph. Function names in brackets are the ones to port.
+Port the website's functions literally, from HarutoHiroki/PublicGraphTool (MIT) `graphtool.js` and `equalizer.js` at commit
+`2d04f54`, which build on mlochbaum/CrinGraph. Later versions have a different AutoEQ. The colour formula is the one from
+commit `ef77ee2`, which the live site uses. Function names in brackets are the ones to port.
 
 1. **Grid.** Start at 20 and multiply by `2^(1/48)` until the value is at least 20000.
 2. **Interpolate** (`Equalizer.interp`) each channel onto the grid, linear in frequency, holding the end values.
@@ -456,6 +457,7 @@ crates/squig-repo/         site list, engines, config reading, HTTP, cache, shar
 crates/squig-easyfx/       socket, presets, property table, backup, restore, autoload, preview
 crates/squig-library/      library, names, settings, atomic writes
 crates/squig-audio/        tone, noise, file playback
+crates/squig-session/      what the app knows and does: state, actions, background work, view data. No Qt
 crates/squig-app/          cxx-qt objects, QML, resources, C++ theme file
 tools/ee-sandbox.sh        runs a command next to an isolated EasyEffects
 tools/golden/              Node scripts that generate golden data
@@ -468,6 +470,8 @@ Dependencies: `cxx-qt`, `cxx-qt-lib` (feature `qt_full`), `cxx-qt-lib-extras` (f
 - Blocking work runs on worker threads. Results return to Qt with cxx-qt's `CxxQtThread::queue`. Stale results are
   dropped by request number.
 - QML holds layout only. Every calculation, rule and file operation is in Rust and has tests.
+- `squig-app` stays thin. The interface sends an action by name to `squig-session` and receives one JSON text per part of the
+  window. Curves are handed over as point lists, not JSON.
 - Library crates return `thiserror` errors. No `unwrap` or `expect` outside tests. No `unsafe` except the cxx bridge and the
   theme call.
 
@@ -503,9 +507,10 @@ must:
 
 ### 7.3 Seeing the interface without a desktop **[verified]**
 
-Run with `QT_QPA_PLATFORM=offscreen`, and unset `WAYLAND_DISPLAY` and `DISPLAY`. Take pictures with `grabToImage` on
-`window.header` and `window.pageStack`. `window.contentItem` cannot be grabbed. Add a hidden developer option,
-`--screenshot PAGE FILE`, that loads built-in sample data without network access.
+Run with `QT_QPA_PLATFORM=offscreen`, and unset `WAYLAND_DISPLAY` and `DISPLAY`. `grabImage` from Qt's `QtTest` module, called on
+`Controls.Overlay.overlay`, takes a picture of the whole window, dialogs included. Two hidden developer options use it:
+`--screenshot PAGE FILE` loads built-in sample data without network access, and `--script FILE` loads a QML file that can
+click, type and take pictures.
 
 ## 8. Safety rules
 
@@ -585,7 +590,7 @@ pass.
 ### 11.1 Every push
 
 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
-`cargo deny check licenses`, `qmllint` on all QML. CI runs them on GitHub Actions in an `archlinux` container. CI never
+`cargo deny check licenses`, `tools/qmllint.sh` on all QML. CI runs them on GitHub Actions in an `archlinux` container. CI never
 contacts squig.link. Sandbox tests are marked `#[ignore]` and run locally with `tools/ee-sandbox.sh`.
 
 ### 11.2 Parity checklist
