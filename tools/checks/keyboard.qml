@@ -78,8 +78,10 @@ Driver {
     function lookAtPreferences(module: string) {
         const view = preferences();
         const shown = view.configViewItem;
-        shown.openModule(Array.from(view.modules).find(entry => entry.moduleId === module));
-        const page = shown.pageStack.currentItem;
+        const page = shown.pageForModule(Array.from(view.modules).find(entry => entry.moduleId === module));
+        if (shown.pageStack.currentItem !== page)
+            shown.pageStack.replace(page);
+        expect(shown.pageStack.currentItem === page, `"${module}" is not shown`);
         const controls = usable([page]);
         const nameless = controls.filter(item => nameOf(item) === "");
         expect(nameless.length === 0, `without a name: ${nameless.map(chain).join("; ")}`);
@@ -134,6 +136,6 @@ Driver {
         { "name": "go to the library", "ready": () => !App.apply && closed(), "run": () => keyClick("3", Qt.ControlModifier) },
         { "name": "library", "ready": () => App.library.eqs.length === 1 && !control("Settings of band 1"), "run": () => look("library", ["Browse"]) },
         { "name": "open the preferences", "run": () => keyClick(",", Qt.ControlModifier) },
-        ...["library", "backups", "graph", "autoeq", "repos"].map(module => ({ "name": `preferences: ${module}`, "ready": () => preferences()?.configViewItem?.currentModule, "run": () => lookAtPreferences(module) }))
+        ...["library", "backups", "graph", "autoeq", "repos"].map(module => ({ "name": `preferences: ${module}`, "ready": () => preferences()?.configViewItem?.pageStack.currentItem, "run": () => lookAtPreferences(module) }))
     ]
 }
