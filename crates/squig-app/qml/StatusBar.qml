@@ -19,7 +19,7 @@ RowLayout {
         implicitHeight: implicitWidth
         Layout.leftMargin: Kirigami.Units.smallSpacing
         radius: width / 2
-        color: bar.waiting ? Kirigami.Theme.disabledTextColor : !App.running ? Kirigami.Theme.negativeTextColor : bar.effects.bypassed ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.positiveTextColor
+        color: bar.waiting ? Kirigami.Theme.disabledTextColor : !App.running ? Kirigami.Theme.negativeTextColor : App.status.previewing || bar.effects.bypassed ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.positiveTextColor
         Accessible.ignored: true
     }
     Controls.Label {
@@ -33,6 +33,8 @@ RowLayout {
                 return qsTr("Applying…");
             case "restoring":
                 return qsTr("Restoring…");
+            case "preview":
+                return qsTr("Starting live preview…");
             case "starting":
                 return qsTr("Starting EasyEffects…");
             }
@@ -46,6 +48,8 @@ RowLayout {
             case "stopped":
                 return qsTr("EasyEffects is not running");
             case "running":
+                if (App.status.previewing)
+                    return qsTr("Live preview");
                 if (bar.effects.bypassed)
                     return qsTr("Effects are off");
                 return bar.effects.preset === "" ? qsTr("EasyEffects %1").arg(bar.effects.version) : bar.effects.preset;

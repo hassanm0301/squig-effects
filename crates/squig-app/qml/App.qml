@@ -15,6 +15,7 @@ QtObject {
     readonly property var targets: JSON.parse(Backend.targets)
     readonly property var graph: JSON.parse(Backend.graph)
     readonly property var equalizer: JSON.parse(Backend.equalizer)
+    readonly property var library: JSON.parse(Backend.library)
     readonly property var apply: JSON.parse(Backend.apply)
     readonly property var preferences: JSON.parse(Backend.preferences)
 

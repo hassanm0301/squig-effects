@@ -174,7 +174,7 @@ KirigamiSettings.ConfigurationView {
             }
 
             FormCard.FormHeader {
-                title: App.preferences.backups.length === 0 ? qsTr("No backups yet") : qsTr("%1 backups, %2").arg(App.preferences.backups.length).arg(App.size(App.preferences.backupSize))
+                title: App.preferences.backups.length === 0 ? qsTr("No backups yet") : qsTr("Backups: %1, %2").arg(App.preferences.backups.length).arg(App.size(App.preferences.backupSize))
             }
             FormCard.FormCard {
                 FormCard.FormButtonDelegate {
@@ -220,7 +220,7 @@ KirigamiSettings.ConfigurationView {
                                 Controls.Label {
                                     Layout.fillWidth: true
                                     text: {
-                                        const before = backup.row.preset === "" ? qsTr("%n effect(s)", "", backup.row.effects) : backup.row.preset;
+                                        const before = backup.row.preset === "" ? qsTr("Effects: %1").arg(backup.row.effects) : backup.row.preset;
                                         switch (backup.row.reason) {
                                         case "apply":
                                             return qsTr("%1, before applying %2").arg(before).arg(backup.row.detail);

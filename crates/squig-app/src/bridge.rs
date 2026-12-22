@@ -97,7 +97,8 @@ pub struct BackendRust {
 impl cxx_qt::Initialize for qobject::Backend {
     fn initialize(mut self: Pin<&mut Self>) {
         let options = Options::from_args(std::env::args().skip(1));
-        let sample = options.sample.then(tempfile::tempdir).and_then(Result::ok);
+        let is_separate = options.sample && !options.easyeffects;
+        let sample = is_separate.then(tempfile::tempdir).and_then(Result::ok);
         let setup = match &sample {
             Some(folder) => Setup {
                 folders: Folders::below(folder.path()),
@@ -110,10 +111,16 @@ impl cxx_qt::Initialize for qobject::Backend {
             None => {
                 let folders = Folders::from_env();
                 Setup {
-                    http: Http::new(cache_folder(&folders)),
+                    http: if options.sample {
+                        Http::with_transport(Box::new(SampleSite), None)
+                    } else {
+                        Http::new(cache_folder(&folders))
+                    },
                     easyeffects: Some(EasyEffects::new(&folders)),
                     folders,
-                    link: options.link,
+                    link: options
+                        .link
+                        .or_else(|| options.sample.then(|| sample::LINK.to_owned())),
                     trash: |path| trash::delete(path).map_err(std::io::Error::other),
                 }
             }

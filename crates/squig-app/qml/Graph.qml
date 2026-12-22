@@ -13,7 +13,10 @@ Rectangle {
 
     /// The curve to stand out, chosen outside of the graph.
     property int highlighted: -1
-    readonly property var readout: hover.hovered ? JSON.parse(reading || "null") : null
+    /// Whether points can be added.
+    property bool editing: false
+    property bool dragging: false
+    readonly property var readout: hover.hovered && !dragging ? JSON.parse(reading || "null") : null
     readonly property int strong: readout?.nearest ?? highlighted
     property string reading
 
@@ -166,10 +169,31 @@ Rectangle {
                 }
             }
 
+            MouseArea {
+                anchors.fill: parent
+                enabled: graph.editing
+                onDoubleClicked: event => App.send("addPoint", { "x": event.x, "y": event.y })
+            }
+
             Repeater {
+                id: points
+
+                function goTo(band: int) {
+                    App.send("selectBand", { "band": band });
+                    points.itemAt(band)?.forceActiveFocus(Qt.ShortcutFocusReason);
+                }
+
                 model: App.graph.points.length
 
-                BandPoint {}
+                BandPoint {
+                    onPressedChanged: graph.dragging = pressed
+                    onMoveOn: step => points.goTo((index + step + points.count) % points.count)
+                    onRemoved: {
+                        const next = Math.max(0, Math.min(index, points.count - 2));
+                        App.send("removeBand", { "band": index });
+                        points.goTo(next);
+                    }
+                }
             }
 
             Rectangle {

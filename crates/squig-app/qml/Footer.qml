@@ -26,6 +26,13 @@ Kirigami.AbstractApplicationHeader {
         }
     }
 
+    AutoEqDialog {
+        id: autoEq
+    }
+    EqFiles {
+        id: files
+    }
+
     contentItem: RowLayout {
         spacing: Kirigami.Units.smallSpacing
 
@@ -65,6 +72,25 @@ Kirigami.AbstractApplicationHeader {
                     onTriggered: App.send("redo")
                 },
                 Kirigami.Action {
+                    icon.name: "audio-volume-high-symbolic"
+                    text: qsTr("Live Preview")
+                    tooltip: qsTr("Hear every change in EasyEffects at once. Your own effects come back when you turn it off.")
+                    checkable: true
+                    checked: App.status.previewing || App.status.busy === "preview"
+                    enabled: App.equalizer.open && App.running && App.status.busy === null
+                    onTriggered: {
+                        App.send("preview", { "on": !App.status.previewing });
+                        checked = Qt.binding(() => App.status.previewing || App.status.busy === "preview");
+                    }
+                },
+                Kirigami.Action {
+                    icon.name: "tools-wizard-symbolic"
+                    text: qsTr("AutoEQ…")
+                    tooltip: qsTr("Find bands that bring the curve close to the target")
+                    enabled: App.equalizer.open
+                    onTriggered: autoEq.open()
+                },
+                Kirigami.Action {
                     icon.name: "edit-reset-symbolic"
                     text: qsTr("Flat")
                     tooltip: qsTr("Set the gain of every band to 0")
@@ -77,6 +103,27 @@ Kirigami.AbstractApplicationHeader {
                     tooltip: qsTr("Sort the bands by frequency")
                     enabled: App.equalizer.open
                     onTriggered: App.send("sort")
+                },
+                Kirigami.Action {
+                    icon.name: "document-import-symbolic"
+                    text: qsTr("Import…")
+                    tooltip: qsTr("Replace the bands with those of an Equalizer APO file")
+                    enabled: App.equalizer.open
+                    onTriggered: files.importEq()
+                },
+                Kirigami.Action {
+                    icon.name: "document-export-symbolic"
+                    text: qsTr("Export")
+                    enabled: App.equalizer.open
+
+                    Kirigami.Action {
+                        text: qsTr("Equalizer APO…")
+                        onTriggered: files.exportEq("apo", App.equalizer.exportName, null)
+                    }
+                    Kirigami.Action {
+                        text: qsTr("GraphicEQ…")
+                        onTriggered: files.exportEq("graphic", App.equalizer.exportName, null)
+                    }
                 }
             ]
         }

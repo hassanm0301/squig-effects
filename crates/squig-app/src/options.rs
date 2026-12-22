@@ -25,6 +25,8 @@ pub struct Options {
     pub script: String,
     /// Use made-up data and neither the network nor EasyEffects.
     pub sample: bool,
+    /// Use EasyEffects and the usual folders even with made-up data. For checks in the sandbox.
+    pub easyeffects: bool,
     /// Size of the window instead of the saved one.
     pub size: Option<(u32, u32)>,
     pub unknown: Option<String>,
@@ -50,6 +52,7 @@ impl Options {
                     });
                 }
                 "--sample" => options.sample = true,
+                "--easyeffects" => options.easyeffects = true,
                 "--script" => options.script = args.next().unwrap_or_default(),
                 link if link.starts_with("http://") || link.starts_with("https://") => {
                     options.link = Some(arg);

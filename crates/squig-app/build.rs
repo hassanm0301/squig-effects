@@ -7,6 +7,7 @@ fn main() {
             .qml_file(QmlFile::from("qml/App.qml").singleton(true))
             .qml_files([
                 "qml/ApplyDialog.qml",
+                "qml/AutoEqDialog.qml",
                 "qml/Band.qml",
                 "qml/BandDialog.qml",
                 "qml/BandPoint.qml",
@@ -16,12 +17,15 @@ fn main() {
                 "qml/ContentArea.qml",
                 "qml/CurveRow.qml",
                 "qml/Delayed.qml",
+                "qml/EqFiles.qml",
                 "qml/EqualizerPage.qml",
                 "qml/EqualizerSidebar.qml",
                 "qml/Footer.qml",
                 "qml/Graph.qml",
                 "qml/GraphToolBar.qml",
+                "qml/InterruptedDialog.qml",
                 "qml/LibraryPage.qml",
+                "qml/LibrarySidebar.qml",
                 "qml/LinkDialog.qml",
                 "qml/Main.qml",
                 "qml/MessageList.qml",

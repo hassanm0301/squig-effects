@@ -90,6 +90,7 @@ Kirigami.ApplicationWindow {
     }
     ApplyDialog {}
     UnsavedDialog {}
+    InterruptedDialog {}
     LinkDialog {
         id: linkDialog
     }
@@ -164,6 +165,10 @@ Kirigami.ApplicationWindow {
         { "keys": "Ctrl+Return", "text": qsTr("Apply the EQ"), "run": () => App.send("prepareApply") },
         { "keys": "Ctrl+Z", "text": qsTr("Undo"), "run": () => App.send("undo") },
         { "keys": "Ctrl+Shift+Z", "text": qsTr("Redo"), "run": () => App.send("redo") },
+        { "keys": "Ctrl+P", "text": qsTr("Turn live preview on or off"), "run": () => {
+                if (App.equalizer.open && App.running && App.status.busy === null)
+                    App.send("preview", { "on": !App.status.previewing });
+            } },
         { "keys": "Ctrl+B", "text": qsTr("Turn effects on or off"), "run": () => App.send("toggleEffects") },
         { "keys": "Ctrl+1", "text": qsTr("Browse"), "run": () => main.show(0) },
         { "keys": "Ctrl+2", "text": qsTr("Equalizer"), "run": () => main.show(1) },
@@ -182,7 +187,7 @@ Kirigami.ApplicationWindow {
 
             sequence: modelData.keys
             context: Qt.WindowShortcut
-            enabled: !App.status.unsaved && !App.apply
+            enabled: !App.status.unsaved && !App.apply && !App.status.interrupted
             onActivated: modelData.run()
         }
     }

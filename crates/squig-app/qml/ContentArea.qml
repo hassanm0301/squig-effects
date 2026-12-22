@@ -34,6 +34,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumHeight: Kirigami.Units.gridUnit * 9
         Layout.preferredHeight: Math.max(Layout.minimumHeight, Math.min(wanted, area.height - Kirigami.Units.gridUnit * 17))
+        editing: area.page === 1 && App.equalizer.open
         highlighted: area.page === 0 ? browsePage.hoveredKey : -1
     }
 
@@ -68,7 +69,7 @@ ColumnLayout {
                 onChooseRepo: area.chooseRepo()
             }
             EqualizerSidebar {}
-            Item {}
+            LibrarySidebar {}
         }
 
         Splitter {
@@ -90,7 +91,9 @@ ColumnLayout {
             EqualizerPage {
                 onBrowse: area.browse()
             }
-            LibraryPage {}
+            LibraryPage {
+                onBrowse: area.browse()
+            }
         }
     }
 }
