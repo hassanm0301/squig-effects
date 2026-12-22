@@ -2,8 +2,29 @@
 // Makes the window dark whatever the desktop uses. Kirigami reads its colours from the scheme file,
 // controls from the palette, and a few styles from the colour scheme hint, so all three are needed.
 #include <QApplication>
+#include <QIcon>
+#include <QImage>
 #include <QPalette>
 #include <QStyleHints>
+
+namespace
+{
+// Whether the icons of the desktop can be seen on a dark background. Many themes only have dark ones.
+bool hasLightIcons()
+{
+    const QImage image = QIcon::fromTheme(QStringLiteral("edit-undo-symbolic")).pixmap(32).toImage();
+    double light = 0;
+    double amount = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor color = image.pixelColor(x, y);
+            light += color.lightnessF() * color.alphaF();
+            amount += color.alphaF();
+        }
+    }
+    return amount > 0 && light / amount > 0.5;
+}
+}
 
 extern "C" void squig_force_dark()
 {
@@ -35,4 +56,10 @@ extern "C" void squig_force_dark()
     }
     QApplication::setPalette(palette);
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+
+    const QString icons = QStringLiteral("breeze-dark");
+    QIcon::setFallbackThemeName(icons);
+    if (!hasLightIcons()) {
+        QIcon::setThemeName(icons);
+    }
 }
