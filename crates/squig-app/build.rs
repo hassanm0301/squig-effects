@@ -51,6 +51,7 @@ fn main() {
     .files(["src/bridge.rs"])
     .cpp_file("cpp/dark.cpp")
     .cpp_file("cpp/image.cpp")
+    .cpp_file("cpp/startup.cpp")
     .qrc("resources.qrc")
     .qt_module("Widgets");
     match translations() {

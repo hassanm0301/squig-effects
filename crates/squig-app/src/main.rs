@@ -8,9 +8,10 @@ mod options;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 use cxx_qt_lib_extras::QApplication;
 use options::{HELP, Options};
+use std::ffi::CStr;
 use std::process::ExitCode;
 
-const MAIN_PAGE: &str = "qrc:/qt/qml/io/github/squigeffects/qml/Main.qml";
+const MAIN_PAGE: &CStr = c"qrc:/qt/qml/io/github/squigeffects/qml/Main.qml";
 
 #[allow(unsafe_code)]
 mod theme {
@@ -22,6 +23,23 @@ mod theme {
     pub fn force_dark() {
         // SAFETY: the function takes no arguments and only uses the existing QApplication.
         unsafe { squig_force_dark() }
+    }
+}
+
+#[allow(unsafe_code)]
+mod startup {
+    use cxx_qt_lib::QQmlApplicationEngine;
+    use std::ffi::{CStr, c_char};
+    use std::pin::Pin;
+
+    unsafe extern "C" {
+        fn squig_has_started(engine: *mut QQmlApplicationEngine, page: *const c_char) -> bool;
+    }
+
+    /// Whether the page was loaded. If not, this tells the user why.
+    pub fn has_started(engine: Pin<&mut QQmlApplicationEngine>, page: &CStr) -> bool {
+        // SAFETY: both pointers are valid during the call, and the function does not move the engine.
+        unsafe { squig_has_started(engine.get_unchecked_mut(), page.as_ptr()) }
     }
 }
 
@@ -58,8 +76,12 @@ fn main() -> ExitCode {
     QGuiApplication::set_desktop_file_name(&QString::from("io.github.squigeffects"));
 
     let mut engine = QQmlApplicationEngine::new();
-    if let Some(engine) = engine.as_mut() {
-        engine.load(&QUrl::from(MAIN_PAGE));
+    if let Some(mut engine) = engine.as_mut() {
+        let page = MAIN_PAGE.to_string_lossy();
+        engine.as_mut().load(&QUrl::from(page.as_ref()));
+        if !startup::has_started(engine, MAIN_PAGE) {
+            return ExitCode::FAILURE;
+        }
     }
     let code = app.as_mut().map_or(1, |app| app.exec());
     ExitCode::from(u8::try_from(code).unwrap_or(1))
