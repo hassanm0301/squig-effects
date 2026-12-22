@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The thread that talks to EasyEffects. One request at a time, in order.
 
+use crate::text::Text;
 use serde::Serialize;
 use squig_easyfx::{EasyEffects, EasyFxError, EqSettings, Preview};
 use std::sync::mpsc::{Sender, channel};
@@ -31,6 +32,19 @@ pub enum Condition {
         bypassed: bool,
         preset: String,
     },
+}
+
+impl Condition {
+    /// What the user has to do before the app can work with EasyEffects.
+    pub fn obstacle(&self) -> Option<Text> {
+        let error = match self {
+            Self::Missing => EasyFxError::NotInstalled,
+            Self::Flatpak => EasyFxError::FlatpakOnly,
+            Self::TooOld { version } => EasyFxError::TooOld(version.clone()),
+            Self::Unknown | Self::Stopped { .. } | Self::Running { .. } => return None,
+        };
+        Some(Text::from(&error))
+    }
 }
 
 /// Something that takes a moment.
@@ -124,4 +138,25 @@ impl Effects {
 
 fn open(slot: &Mutex<Option<EqSettings>>) -> MutexGuard<'_, Option<EqSettings>> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_what_to_do() {
+        assert!(Condition::Missing.obstacle().is_some());
+        assert!(Condition::Flatpak.obstacle().is_some());
+        let version = "8.1.0".to_owned();
+        let old = Condition::TooOld {
+            version: version.clone(),
+        };
+        assert_eq!(
+            old.obstacle().map(|text| text.args),
+            Some(vec![version.clone()])
+        );
+        assert!(Condition::Stopped { version }.obstacle().is_none());
+        assert!(Condition::Unknown.obstacle().is_none());
+    }
 }

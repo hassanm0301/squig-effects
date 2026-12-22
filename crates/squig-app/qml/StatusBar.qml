@@ -24,7 +24,7 @@ RowLayout {
     }
     Controls.Label {
         Layout.fillWidth: true
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 4
+        Layout.minimumWidth: App.running ? Kirigami.Units.gridUnit * 4 : Math.min(implicitWidth, Kirigami.Units.gridUnit * 14)
         elide: Text.ElideRight
         textFormat: Text.PlainText
         text: {
@@ -60,14 +60,24 @@ RowLayout {
         HoverHandler {
             id: hover
         }
-        Controls.ToolTip.visible: hover.hovered && App.running
+        Controls.ToolTip.visible: hover.hovered && Controls.ToolTip.text !== ""
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-        Controls.ToolTip.text: App.running ? [qsTr("EasyEffects %1").arg(bar.effects.version), bar.effects.preset ? qsTr("Active preset: %1").arg(bar.effects.preset) : ""].filter(part => part !== "").join("\n") : ""
+        Controls.ToolTip.text: App.running ? [qsTr("EasyEffects %1").arg(bar.effects.version), bar.effects.preset ? qsTr("Active preset: %1").arg(bar.effects.preset) : ""].filter(part => part !== "").join("\n") : App.sentence(App.status.obstacle)
     }
     Controls.Button {
         visible: bar.effects.state === "stopped" && !bar.waiting
         icon.name: "media-playback-start-symbolic"
         text: qsTr("Start")
         onClicked: App.send("startEffects")
+    }
+    Controls.Button {
+        visible: App.status.obstacle !== null && !bar.waiting
+        icon.name: "globe"
+        text: qsTr("Get EasyEffects")
+        onClicked: App.openLink("https://github.com/wwmm/easyeffects#installation")
+        Accessible.description: App.sentence(App.status.obstacle)
+        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        Controls.ToolTip.text: App.sentence(App.status.obstacle)
     }
 }

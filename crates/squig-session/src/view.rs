@@ -118,6 +118,7 @@ impl Session {
             "unsaved": self.waiting.is_some(),
             "quit": self.quit,
             "effects": self.effects.condition,
+            "obstacle": self.effects.condition.obstacle(),
             "busy": self.effects.busy,
             "previewing": self.effects.previewing,
             "interrupted": self.interrupted,
