@@ -57,6 +57,9 @@ Controls.SpinBox {
         clip: true
         Accessible.name: box.Accessible.name
         Accessible.role: Accessible.SpinBox
+        // A number that is reached with the Tab key is replaced by what is typed.
+        onActiveFocusChanged: if (activeFocus && [Qt.TabFocusReason, Qt.BacktabFocusReason].includes(box.focusReason))
+            selectAll()
         // Shows the number again if something else was typed.
         onEditingFinished: text = Qt.binding(() => box.displayText)
     }

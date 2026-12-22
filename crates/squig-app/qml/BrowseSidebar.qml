@@ -151,9 +151,12 @@ ColumnLayout {
                     Accessible.name: text
                     Accessible.checked: row.shown
 
-                    TapHandler {
-                        acceptedModifiers: Qt.ControlModifier
-                        onTapped: list.show(row.index, true)
+                    // Takes clicks with Ctrl, so that they do not count as normal ones as well.
+                    MouseArea {
+                        anchors.fill: parent
+                        z: 1
+                        onPressed: mouse => mouse.accepted = mouse.modifiers & Qt.ControlModifier
+                        onClicked: list.show(row.index, true)
                     }
 
                     contentItem: RowLayout {

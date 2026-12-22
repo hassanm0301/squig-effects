@@ -159,7 +159,8 @@ Kirigami.ApplicationWindow {
     }
 
     readonly property var shortcutList: [
-        { "keys": "Ctrl+F", "text": qsTr("Search for a model"), "run": () => {
+        // The search field has the same shortcut while it can be seen. Two of them would block each other.
+        { "keys": "Ctrl+F", "text": qsTr("Search for a model"), "when": () => main.page !== 0 || main.sidebarHidden, "run": () => {
                 main.show(0);
                 main.sidebarHidden = false;
                 content.focusSearch();
@@ -190,7 +191,7 @@ Kirigami.ApplicationWindow {
 
             sequence: modelData.keys
             context: Qt.WindowShortcut
-            enabled: !App.status.unsaved && !App.apply && !App.status.interrupted
+            enabled: !App.status.unsaved && !App.apply && !App.status.interrupted && (modelData.when?.() ?? true)
             onActivated: modelData.run()
         }
     }

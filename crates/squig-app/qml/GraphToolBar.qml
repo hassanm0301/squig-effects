@@ -81,6 +81,7 @@ RowLayout {
                     readonly property list<string> scales: ["", "20", "30", "40", "50", "crin"]
 
                     Kirigami.FormData.label: qsTr("Height:")
+                    Accessible.name: qsTr("Height")
                     model: [qsTr("As the repo"), ...["20", "30", "40", "50"].map(db => qsTr("%1 dB").arg(db)), qsTr("Crinacle")]
                     currentIndex: bar.graph.ownScale ? scales.indexOf(bar.graph.scale) : 0
                     onActivated: index => App.send("scale", { "scale": index === 0 ? null : scales[index] })
@@ -89,6 +90,7 @@ RowLayout {
                     readonly property list<string> modes: ["repo", "db", "hz"]
 
                     Kirigami.FormData.label: qsTr("Normalise:")
+                    Accessible.name: qsTr("Normalise")
                     model: [qsTr("As the repo"), qsTr("Equal loudness"), qsTr("At a frequency")]
                     currentIndex: bar.graph.normalization.own ? modes.indexOf(bar.graph.normalization.mode) : 0
                     onActivated: index => App.send("normalization", { "mode": modes[index] })
@@ -106,6 +108,7 @@ RowLayout {
                 }
                 NumberBox {
                     Kirigami.FormData.label: qsTr("Smoothing:")
+                    Accessible.name: qsTr("Smoothing")
                     number: bar.graph.smoothing
                     low: 0
                     high: 20

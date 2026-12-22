@@ -57,11 +57,25 @@ TestCase {
         return find(item => usable(item) && says(item, text), from);
     }
 
+    /// Scrolls until an item can be seen.
+    function reveal(item: var) {
+        for (let view = item.parent; view; view = view.parent) {
+            if (view.contentY === undefined || view.contentItem === undefined)
+                continue;
+            const top = item.mapToItem(view, 0, 0).y;
+            if (top < 0)
+                view.contentY += top;
+            else if (top + item.height > view.height)
+                view.contentY += top + item.height - view.height;
+        }
+    }
+
     function click(item: var) {
         if (!item)
             throw new Error("there is nothing to click");
         if (item.enabled === false)
             throw new Error(`${item} is disabled`);
+        reveal(item);
         mouseClick(item, item.width / 2, item.height / 2);
     }
 
