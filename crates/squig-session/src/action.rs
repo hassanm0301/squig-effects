@@ -199,13 +199,23 @@ pub enum Action {
     Labels {
         on: bool,
     },
-    /// Saves the graph as a picture, PNG or SVG.
     /// Shows measurements from the user's own files.
     AddFiles {
         files: Vec<String>,
         #[serde(default)]
         target: bool,
     },
+    /// Saves a measurement or target as text.
+    SaveCurve {
+        key: Key,
+        file: String,
+    },
+    /// Shows the average of all headphones under this name, or hides it.
+    Average {
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Saves the graph as a picture, PNG or SVG.
     ExportImage {
         file: String,
         /// A remark to write below the graph.

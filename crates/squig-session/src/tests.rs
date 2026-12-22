@@ -1309,3 +1309,145 @@ fn explains_files_that_do_not_play() {
         assert!(messages.contains(reason), "{messages}");
     }
 }
+
+impl Bench {
+    /// The points of a curve, by its name.
+    fn curve(&self, name: &str) -> Vec<f64> {
+        let index = self.line_names().iter().position(|n| n == name);
+        let index = index.unwrap_or_else(|| panic!("no {name}"));
+        self.session.line(index).iter().map(|p| p.1).collect()
+    }
+}
+
+#[test]
+fn averages_all_headphones() {
+    let mut bench = Bench::new();
+    bench.send(json!({"action": "area", "left": 0, "top": 0, "width": 1000, "height": 400}));
+    bench.open_sample();
+    assert_eq!(bench.view(Section::Curves)["canAverage"], false);
+    bench.send(json!({"action": "average", "name": "Average"}));
+    assert_eq!(bench.view(Section::Curves)["average"], false);
+
+    let (two, mini) = (bench.phone("Two Pro"), bench.phone("Mini"));
+    bench.send(json!({"action": "show", "phone": two, "add": true}));
+    bench.send(json!({"action": "show", "phone": mini, "add": true}));
+    bench.send(json!({"action": "average", "name": "Average"}));
+    assert_eq!(bench.view(Section::Curves)["average"], true);
+    let names = [
+        "Aurora One (Leather Pads)",
+        "Aurora Two Pro",
+        "Aurora Mini",
+        "Average",
+    ];
+    assert_eq!(bench.line_names()[1..], names);
+    let between = |bench: &Bench, names: &[&str]| {
+        let curves: Vec<Vec<f64>> = names.iter().map(|name| bench.curve(name)).collect();
+        let average = bench.curve("Average");
+        average.iter().enumerate().all(|(n, y)| {
+            let levels = || curves.iter().map(|curve| curve[n]);
+            // The average itself is normalised too, which moves it a little.
+            levels().any(|l| l < y + 3.0) && levels().any(|l| l > y - 3.0)
+        })
+    };
+    assert!(between(&bench, &names[..3]));
+
+    // A higher curve does not change it, a hidden one does not take part.
+    let before = bench.curve("Average");
+    let moved = |bench: &Bench| {
+        let after = bench.curve("Average");
+        before.iter().zip(&after).any(|(a, b)| (a - b).abs() > 1e-6)
+    };
+    let key = bench.key("Aurora Mini");
+    bench.send(json!({"action": "offset", "key": key, "offset": 12}));
+    assert!(!moved(&bench));
+    bench.send(json!({"action": "hide", "key": key}));
+    assert!(moved(&bench));
+    assert!(between(&bench, &names[..2]));
+
+    // Its row works as the others do.
+    let key = bench.key("Average");
+    let color = |bench: &Bench| {
+        let row = bench.rows().iter().find(|r| r["kind"] == "average");
+        row.unwrap()["color"].clone()
+    };
+    let old = color(&bench);
+    bench.send(json!({"action": "recolor", "key": key}));
+    assert_ne!(color(&bench), old);
+    bench.send(json!({"action": "baseline", "key": key}));
+    assert_eq!(bench.view(Section::Graph)["baseline"], "Average");
+    let line = bench.curve("Average");
+    assert!(line.iter().all(|y| (y - line[0]).abs() < 1e-9));
+    bench.send(json!({"action": "hide", "key": key}));
+    assert!(!bench.line_names().contains(&"Average".to_owned()));
+
+    // It goes when only one headphone is left.
+    bench.send(json!({"action": "show", "phone": two}));
+    assert_eq!(bench.view(Section::Curves)["average"], false);
+    assert_eq!(bench.view(Section::Graph)["baseline"], Value::Null);
+}
+
+#[test]
+fn saves_curves_as_text() {
+    let mut bench = Bench::new();
+    bench.send(json!({"action": "area", "left": 0, "top": 0, "width": 1000, "height": 400}));
+    bench.open_sample();
+    let save_as = |bench: &Bench, name: &str| {
+        let row = bench.rows().iter().find(|r| r["name"] == name);
+        row.unwrap()["saveAs"].clone()
+    };
+    let name = "Aurora One (Leather Pads)";
+    assert_eq!(save_as(&bench, name), "Aurora One (Leather Pads) AVG");
+    assert_eq!(save_as(&bench, "Studio"), "Studio Target");
+    let key = bench.key(name);
+    bench.send(json!({"action": "side", "key": key, "side": "left"}));
+    assert_eq!(save_as(&bench, name), "Aurora One (Leather Pads) L");
+    bench.send(json!({"action": "compensate", "key": key, "target": "Coupler Difference"}));
+    let compensated = "Aurora One (Leather Pads) L - Comp Coupler Difference";
+    assert_eq!(save_as(&bench, name), compensated);
+    bench.send(json!({"action": "compensate", "key": key, "target": ""}));
+
+    // The file shows the same curve again.
+    bench.send(json!({"action": "smoothing", "level": 0}));
+    let before = bench.curve("Aurora One (Leather Pads) (L)");
+    let file = bench.dir.path().join("Copy.txt");
+    bench.send(json!({"action": "saveCurve", "key": key, "file": file}));
+    assert_eq!(bench.messages(), [crate::text::CURVE_SAVED]);
+    bench.send(json!({"action": "addFiles", "files": [file]}));
+    let after = bench.curve("Copy");
+    // The left side alone is normalised a little differently.
+    let shift = after[0] - before[0];
+    let differs = |(a, b): (&f64, &f64)| (b - a - shift).abs() > 0.1;
+    assert!(!before.iter().zip(&after).any(differs));
+
+    let missing = bench.dir.path().join("none/Copy.txt");
+    bench.send(json!({"action": "saveCurve", "key": key, "file": missing}));
+    assert_eq!(bench.messages().last().unwrap(), "%1: %2");
+}
+
+#[test]
+fn saves_curves_only_where_the_site_allows_it() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let mut repo = squig_repo::OpenRepo::clone(bench.session.sites.repo.as_ref().unwrap());
+    repo.config.downloads = false;
+    bench.session.set_repo(repo);
+    let (two, mini) = (bench.phone("Two Pro"), bench.phone("Mini"));
+    bench.send(json!({"action": "show", "phone": two}));
+    bench.send(json!({"action": "show", "phone": mini, "add": true}));
+    bench.send(json!({"action": "average", "name": "Average"}));
+    for name in ["Aurora Two Pro", "Average"] {
+        let row = bench.rows().iter().find(|r| r["name"] == name).unwrap();
+        assert_eq!(row["saveAs"], Value::Null, "{name}");
+        let file = bench.dir.path().join("Copy.txt");
+        let key = row["key"].clone();
+        bench.send(json!({"action": "saveCurve", "key": key, "file": file}));
+        assert!(!file.exists());
+    }
+
+    // The user's own files are the user's.
+    let file = bench.dir.path().join("Mine.txt");
+    write_measurement(&file, 4.0);
+    bench.send(json!({"action": "addFiles", "files": [file]}));
+    let row = bench.rows().iter().find(|r| r["name"] == "Mine").unwrap();
+    assert_eq!(row["saveAs"], "Mine L");
+}

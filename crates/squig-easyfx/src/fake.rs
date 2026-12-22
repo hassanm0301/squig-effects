@@ -10,10 +10,11 @@ use squig_library::folders::Folders;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 type Key = (PluginId, Option<Channel>);
@@ -81,8 +82,7 @@ impl Fake {
     /// A program that prints a version, in place of the real one.
     pub fn program(&self, version: &str) -> PathBuf {
         let path = self.paths.socket.with_file_name("easyeffects");
-        fs::write(&path, format!("#!/bin/sh\necho easyeffects {version}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&path, &format!("easyeffects {version}"));
         path
     }
 
@@ -90,6 +90,19 @@ impl Fake {
     pub fn load(&self, name: &str, preset: &Value) {
         fs::write(self.paths.preset(name), preset.to_string()).unwrap();
         self.lock().load(name);
+    }
+}
+
+/// Writes a program that prints a text.
+pub(crate) fn write_program(path: &Path, answer: &str) {
+    fs::write(path, format!("#!/bin/sh\necho '{answer}'\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    // A process that another test starts at this moment can hold the file open, and then it does not run.
+    while Command::new(path)
+        .output()
+        .is_err_and(|error| error.kind() == ErrorKind::ExecutableFileBusy)
+    {
+        std::thread::yield_now();
     }
 }
 

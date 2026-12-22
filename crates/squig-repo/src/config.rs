@@ -64,6 +64,8 @@ pub struct RepoConfig {
     pub compensations: Vec<String>,
     pub diffuse_field: Option<String>,
     pub bounds: Option<Bounds>,
+    /// Whether the site lets people save its curves.
+    pub downloads: bool,
     /// The site's description of its measurement rig, if it has one.
     pub rig: Option<String>,
 }
@@ -88,6 +90,7 @@ impl Default for RepoConfig {
             compensations: Vec::new(),
             diffuse_field: None,
             bounds: None,
+            downloads: false,
             rig: None,
         }
     }
@@ -184,6 +187,10 @@ impl RepoConfig {
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
             });
+        config.downloads = values
+            .get("allowSquigDownload")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         // Versions with these settings moved the targets to a folder of their own.
         if config.diffuse_field.is_some() || config.bounds.is_some() {
             config.target_folders.reverse();
@@ -245,6 +252,10 @@ impl RepoConfig {
                 .and_then(|n| Scale::from_config(&n.to_string()))
                 .unwrap_or_default(),
             initial,
+            downloads: source
+                .pointer("/DOWNLOAD/ENABLED")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             targets: targets.map(target_groups).unwrap_or_default(),
             diffuse_field: customizer.targets.first().map(|(name, _)| name.clone()),
             customizer,
@@ -555,7 +566,8 @@ mod tests {
         const preference_bounds_name = "Bounds RAW", preference_bounds_dir = "../assets/pref_bounds/",
               preference_bounds_startup = true, PHONE_BOOK = "phone_book_hp.json?" + new Date().getTime(),
               default_y_scale = "50db", default_DF_name = "A DF", default_tilt = -1, default_bass_shelf = +6,
-              tiltableTargets = ["A DF"], compTargets = [""], num_samples = 3;
+              tiltableTargets = ["A DF"], compTargets = [""], num_samples = 3,
+              allowSquigDownload = true;
         window.scale_smoothing = 0.5;
         function watermark(svg) { alert("never run"); }
         while (true) {}
@@ -575,6 +587,7 @@ mod tests {
         let start = customize::values(&[(TILT, -1.0), (BASS, 6.0)]);
         assert_eq!(config.customizer.start("A DF"), Some(&start));
         assert_eq!(config.samples, 3);
+        assert!(config.downloads);
         assert_eq!(config.smoothing_scale, 0.5);
         assert_eq!(config.imbalance, 4.0);
         assert!(config.compensations.is_empty());
@@ -600,6 +613,7 @@ mod tests {
     #[test]
     fn newer_versions_keep_targets_in_their_own_folder() {
         let config = RepoConfig::parse(r#"const DIR = "d/", default_DF_name = "DF";"#);
+        assert!(!config.downloads);
         assert_eq!(config.target_folders, ["d/targets/", "d/"]);
     }
 

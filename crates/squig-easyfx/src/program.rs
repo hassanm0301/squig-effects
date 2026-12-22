@@ -136,12 +136,11 @@ fn parse_version(text: &str) -> Option<[u32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use crate::fake::write_program;
 
     fn program(dir: &Path, answer: &str) -> Program {
         let path = dir.join("easyeffects");
-        std::fs::write(&path, format!("#!/bin/sh\necho '{answer}'\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&path, answer);
         Program::at(Some(path))
     }
 

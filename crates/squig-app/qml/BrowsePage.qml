@@ -14,6 +14,10 @@ Controls.ScrollView {
 
     contentWidth: availableWidth
 
+    CurveFile {
+        id: curveFile
+    }
+
     ColumnLayout {
         width: page.availableWidth
         spacing: Kirigami.Units.largeSpacing
@@ -23,6 +27,22 @@ Controls.ScrollView {
             Layout.margins: Kirigami.Units.largeSpacing
             Layout.bottomMargin: 0
             title: qsTr("On the Graph")
+            tools: Controls.ToolButton {
+                visible: App.curves.canAverage
+                icon.name: "office-chart-line-symbolic"
+                text: qsTr("Average")
+                checkable: true
+                checked: App.curves.average
+                onClicked: {
+                    // The name of the curve.
+                    App.send("average", App.curves.average ? {} : { "name": qsTr("Average") });
+                    checked = Qt.binding(() => App.curves.average);
+                }
+
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                Controls.ToolTip.text: qsTr("Show the average of all headphones on the graph")
+            }
 
             Controls.Label {
                 Layout.fillWidth: true
@@ -52,6 +72,7 @@ Controls.ScrollView {
                         Layout.fillWidth: true
                         index: entry.index
                         onHoveredChanged: page.hoveredKey = hovered ? row.key : -1
+                        onSave: curveFile.start(row)
                     }
                 }
             }

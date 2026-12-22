@@ -14,6 +14,9 @@ Controls.Control {
     readonly property var row: App.curves.rows[index] ?? { "key": -1, "name": "", "kind": "target", "color": "black" }
     readonly property bool isPhone: row.kind === "phone"
 
+    /// The user wants this curve as a file.
+    signal save
+
     function change(action: string, values: var) {
         App.send(action, Object.assign({ "key": control.row.key }, values));
     }
@@ -137,6 +140,12 @@ Controls.Control {
                 checkable: true
                 checked: control.row.hidden ?? false
                 onClicked: control.change("hide")
+            }
+            RowButton {
+                visible: (control.row.saveAs ?? null) !== null
+                icon.name: "document-save-symbolic"
+                text: qsTr("Save as a text file")
+                onClicked: control.save()
             }
             RowButton {
                 visible: control.row.kind !== "eq"

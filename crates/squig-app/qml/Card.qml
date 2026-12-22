@@ -4,10 +4,12 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-Kirigami.ShadowedRectangle {
+Rectangle {
     id: card
 
     property string title
+    /// Buttons at the end of the title.
+    property alias tools: tools.data
     default property alias content: column.data
 
     implicitHeight: column.implicitHeight + Kirigami.Units.largeSpacing * 2
@@ -33,14 +35,23 @@ Kirigami.ShadowedRectangle {
         }
         spacing: Kirigami.Units.smallSpacing
 
-        Kirigami.Heading {
-            Layout.fillWidth: true
+        RowLayout {
             Layout.leftMargin: Kirigami.Units.largeSpacing
             Layout.rightMargin: Kirigami.Units.largeSpacing
-            visible: text !== ""
-            level: 2
-            text: card.title
-            elide: Text.ElideRight
+            visible: card.title !== ""
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                text: card.title
+                elide: Text.ElideRight
+            }
+            RowLayout {
+                id: tools
+
+                // The card stays the same when a button appears.
+                Layout.maximumHeight: Kirigami.Units.gridUnit * 1.4
+            }
         }
     }
 }

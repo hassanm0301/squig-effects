@@ -23,6 +23,7 @@ const init_phones = ["Studio Target", "Aurora One Leather"],
       dfBaseline = true,
       tiltableTargets = ["Diffuse Field", "Living Room"],
       compTargets = ["Coupler Difference"],
+      allowSquigDownload = true,
       preference_bounds_name = "Preference Bounds",
       preference_bounds_dir = "data/pref_bounds/";
 const targets = [

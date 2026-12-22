@@ -252,6 +252,17 @@ impl Session {
                 "baseline": self.graph.baseline == Some(Baseline::Curve(EQ_KEY)),
             }));
         }
+        if let Some(average) = &self.graph.average {
+            rows.push(json!({
+                "kind": "average",
+                "key": average.key,
+                "name": average.name,
+                "color": self.average_color(),
+                "hidden": average.hidden,
+                "baseline": self.graph.baseline == Some(Baseline::Curve(average.key)),
+                "saveAs": self.curve_file(average.key),
+            }));
+        }
         let targets = self.graph.items.iter().filter(|i| i.is_target());
         rows.extend(targets.map(|item| self.item_row(item)));
 
@@ -274,7 +285,13 @@ impl Session {
                 .map(|(index, _)| index)
                 .collect()
         });
-        json!({"rows": rows, "shown": shown, "link": self.share_link()})
+        json!({
+            "rows": rows,
+            "shown": shown,
+            "link": self.share_link(),
+            "average": self.graph.average.is_some(),
+            "canAverage": self.graph.phones().count() > 1,
+        })
     }
 
     fn item_row(&self, item: &Item) -> Value {
@@ -288,6 +305,7 @@ impl Session {
             "baseline": self.graph.baseline == Some(Baseline::Curve(item.key)),
             "loading": loading(item),
             "error": error(item),
+            "saveAs": self.curve_file(item.key),
         });
         if let Kind::Phone { phone, variant } = &item.kind {
             let page = &item.repo.repo.url;
@@ -391,7 +409,10 @@ impl Session {
         let is_equalizer = self.page == crate::Page::Equalizer;
         let baseline = self.shown_baseline().and_then(|baseline| match baseline {
             Baseline::Curve(EQ_KEY) => self.editor.as_ref().map(|e| e.name.clone()),
-            Baseline::Curve(key) => self.graph.get(key).map(Item::label),
+            Baseline::Curve(key) => match &self.graph.average {
+                Some(average) if average.key == key => Some(average.name.clone()),
+                _ => self.graph.get(key).map(Item::label),
+            },
             Baseline::Plain(key) => self.graph.get(key).map(|item| item.name.clone()),
         });
         let labels = self.settings.graph.labels;

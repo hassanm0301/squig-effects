@@ -6,6 +6,7 @@
 //! must hand to [`Session::receive`] on the thread that owns the session.
 
 mod action;
+mod average;
 mod browse;
 mod editor;
 mod effects;

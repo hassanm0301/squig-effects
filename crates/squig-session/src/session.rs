@@ -432,6 +432,7 @@ impl Session {
             Action::Search { text } => self.search(text),
             Action::Show { phone, add } => self.show_phone(phone, add),
             Action::ToggleTarget { name } => self.toggle_target(&name),
+            Action::Remove { key } if self.is_average(key) => self.show_average(None),
             Action::Remove { key } => self.graph.remove(key),
             Action::Retry { key } => self.load(key),
             Action::Side { .. }
@@ -465,6 +466,8 @@ impl Session {
                 self.save_settings();
             }
             Action::AddFiles { files, target } => self.add_files(&files, target),
+            Action::SaveCurve { key, file } => self.save_curve(key, &file),
+            Action::Average { name } => self.show_average(name),
             Action::ExportImage { file, note } => self.export_image(&file, &note),
             Action::LabelSizes { sizes } => self.graph.label_sizes = sizes,
             Action::Scale { scale } => {

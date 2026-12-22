@@ -498,6 +498,7 @@ impl Session {
     pub(crate) fn baseline(&self) -> Option<Curve> {
         match self.shown_baseline()? {
             Baseline::Curve(EQ_KEY) => self.eq_curve(),
+            Baseline::Curve(key) if self.is_average(key) => self.average_curve(),
             Baseline::Curve(key) => self.graph.get(key)?.average(),
             Baseline::Plain(key) => self.graph.get(key)?.plain(),
         }
@@ -538,6 +539,7 @@ impl Session {
             if !hidden && self.eq_is_on_graph() {
                 lines.extend(self.eq_line());
             }
+            lines.extend(self.average_line());
         }
         if let Some(baseline) = self.baseline() {
             for line in &mut lines {

@@ -625,6 +625,8 @@ impl Session {
                     if let Some(editor) = &mut self.editor {
                         editor.color = color;
                     }
+                } else if let Some(average) = self.graph.average.as_mut().filter(|a| a.key == key) {
+                    average.color = Some(color);
                 } else {
                     self.change_item(key, |item| item.color = color);
                 }
@@ -633,6 +635,12 @@ impl Session {
             Action::Hide { key: EQ_KEY } => {
                 if let Some(editor) = &mut self.editor {
                     editor.hidden = !editor.hidden;
+                }
+                return;
+            }
+            Action::Hide { key } if self.is_average(key) => {
+                if let Some(average) = &mut self.graph.average {
+                    average.hidden = !average.hidden;
                 }
                 return;
             }
@@ -688,13 +696,21 @@ impl Session {
         let used = |n: i32| {
             self.graph.items.iter().any(|i| i.color == n)
                 || self.editor.as_ref().is_some_and(|e| e.color == n)
+                || self
+                    .graph
+                    .average
+                    .as_ref()
+                    .is_some_and(|a| a.color == Some(n))
         };
         let item = self
             .graph
             .get(key)
             .map(|item| (item.color, item.is_target()));
-        let color = || self.editor.as_ref().map(|e: &Editor| (e.color, false));
-        let (color, is_target) = item.or_else(color).unwrap_or_default();
+        let average = self.graph.average.as_ref().filter(|a| a.key == key);
+        let color = average
+            .map(|average| average.color.unwrap_or(-1))
+            .or_else(|| self.editor.as_ref().map(|editor: &Editor| editor.color));
+        let (color, is_target) = item.or(color.map(|c| (c, false))).unwrap_or_default();
         let step = if is_target { -1 } else { 1 };
         let mut next = color + step;
         while used(next) {

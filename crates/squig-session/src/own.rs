@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Showing measurement files of the user. They belong to the repo that is open, so that its targets and its way
-//! of drawing curves apply to them.
+//! Measurement files on this computer. Those that are shown belong to the repo that is open, so that its targets
+//! and its way of drawing curves apply to them.
 
 use crate::equalize::local_path;
-use crate::graph::{Item, Kind, Load};
+use crate::graph::{Item, Key, Kind, Load};
 use crate::session::{Session, Tone};
 use crate::text::{self, Text};
+use squig_core::grid;
+use squig_library::names::{MAX_NAME, clean};
 use squig_repo::{Brand, Loaded, OpenRepo, Phone, RepoError, own};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -101,6 +103,48 @@ impl Session {
             item.prepare(&look);
             self.graph.items.push(item);
             self.graph.tidy();
+        }
+    }
+
+    /// The name for saving a curve as text, without its ending. `None` if the site does not want that.
+    pub(crate) fn curve_file(&self, key: Key) -> Option<String> {
+        let may_save = |item: &Item| item.is_own() || item.repo.config.downloads;
+        if let Some(average) = self.graph.average.as_ref().filter(|a| a.key == key) {
+            let all = self.averaged().all(may_save);
+            return all.then(|| clean(&average.name, MAX_NAME));
+        }
+        let item = self.graph.get(key).filter(|item| may_save(item))?;
+        let mut name = format!("{} {}", item.label(), item.shown_part());
+        if let Some(compensation) = &item.compensation {
+            name = format!("{name} - Comp {}", compensation.name);
+        }
+        Some(clean(&name, MAX_NAME))
+    }
+
+    /// Writes a curve as it is shown, in the form that every graph website reads.
+    pub(crate) fn save_curve(&mut self, key: Key, file: &str) {
+        if self.curve_file(key).is_none() {
+            return;
+        }
+        let curve = match self.graph.get(key) {
+            Some(item) => item.shown(),
+            None => self.average_curve(),
+        };
+        let Some(curve) = curve else {
+            return;
+        };
+        let rows = grid().iter().zip(curve.levels());
+        let rows: String = rows
+            .map(|(f, level)| format!("{f:.2}\t{level:.3}\n"))
+            .collect();
+        let path = local_path(file);
+        let name = path.display().to_string();
+        match std::fs::write(&path, format!("Frequency\tdB\n{rows}")) {
+            Ok(()) => self.say(Tone::Good, Text::with(text::CURVE_SAVED, &[&name])),
+            Err(error) => {
+                let text = Text::with(text::FILE_ERROR, &[&name, &error.to_string()]);
+                self.say(Tone::Error, text);
+            }
         }
     }
 

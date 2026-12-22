@@ -103,6 +103,7 @@ texts! {
     IMPORT_SKIPPED = "%1 have a type that Squig Effects does not support.";
     IMPORT_NOTHING = "The file has no filters that Squig Effects supports.";
     IMAGE_SAVED = "The image is saved as %1.";
+    CURVE_SAVED = "The curve is saved as %1.";
     EXPORTED = "The EQ is saved as %1.";
     AUTOEQ_NOTHING = "The curve is already as close to the target as these limits allow.";
     EQ_DELETED = "%1 is in the trash.";

@@ -16,6 +16,7 @@ fn main() {
                 "qml/BrowseSidebar.qml",
                 "qml/Card.qml",
                 "qml/ContentArea.qml",
+                "qml/CurveFile.qml",
                 "qml/CurveRow.qml",
                 "qml/Delayed.qml",
                 "qml/EqFiles.qml",

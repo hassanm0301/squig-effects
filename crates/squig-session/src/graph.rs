@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The curves on the graph and how they are drawn.
 
+use crate::average::Average;
 use crate::text::Text;
 use serde::{Deserialize, Serialize};
 use squig_core::color::curve_color;
@@ -282,6 +283,29 @@ impl Item {
         self.prepared.imbalance
     }
 
+    pub fn norm(&self) -> f64 {
+        self.prepared.norm
+    }
+
+    /// The average of what is drawn, at the level of the measurement.
+    pub fn shown(&self) -> Option<Curve> {
+        let traces = self.traces();
+        let average = Curve::average(traces.iter().map(|trace| &trace.curve))?;
+        Some(average.shifted(-self.offset - self.prepared.norm))
+    }
+
+    /// The part of a file name that says what [`Item::shown`] is of.
+    pub fn shown_part(&self) -> &'static str {
+        match (self.side, self.prepared.channels.as_slice()) {
+            _ if self.is_target() => "Target",
+            (_, [only]) if only.side < 0.0 => "L",
+            (_, [only]) if only.side > 0.0 => "R",
+            (Side::Left, _) if self.has_both_sides() => "L",
+            (Side::Right, _) if self.has_both_sides() => "R",
+            _ => "AVG",
+        }
+    }
+
     /// The average of everything measured, at the level where it is drawn.
     pub fn average(&self) -> Option<Curve> {
         let all = self.prepared.channels.iter().flat_map(|c| &c.samples);
@@ -466,6 +490,8 @@ pub fn eq_response(bands: &[Band], sample_rate: f64, smoothing: f64, scale: f64)
 pub struct Graph {
     pub items: Vec<Item>,
     pub bounds: Option<Item>,
+    /// The average of all headphones, if it is wanted.
+    pub average: Option<Average>,
     pub baseline: Option<Baseline>,
     /// The target whose adjustments are shown.
     pub adjusting: Option<Key>,
@@ -501,7 +527,10 @@ impl Graph {
 
     /// The lowest colour number that is not in use. Targets count down from -1.
     pub fn free_color(&self, is_target: bool, also_used: &[i32]) -> i32 {
-        let used = |n: i32| also_used.contains(&n) || self.items.iter().any(|i| i.color == n);
+        let average = self.average.as_ref().and_then(|average| average.color);
+        let used = |n: i32| {
+            also_used.contains(&n) || average == Some(n) || self.items.iter().any(|i| i.color == n)
+        };
         if is_target {
             (1..).map(|n: i32| -n).find(|&n| !used(n)).unwrap_or(-1)
         } else {
@@ -525,13 +554,15 @@ impl Graph {
 
     /// Several headphones are shown as averages, a single one with both sides.
     pub fn tidy(&mut self) {
-        let shown = |key: Key| key == EQ_KEY || self.get(key).is_some();
+        let several = self.phones().count() > 1;
+        self.average = self.average.take().filter(|_| several);
+        let average = self.average.as_ref().map(|average| average.key);
+        let shown = |key: Key| key == EQ_KEY || average == Some(key) || self.get(key).is_some();
         self.baseline = match self.baseline {
             Some(baseline) if shown(baseline.key()) => Some(baseline),
             Some(Baseline::Plain(_)) => self.adjusted().map(|item| Baseline::Plain(item.key)),
             _ => None,
         };
-        let several = self.phones().count() > 1;
         let (from, to) = if several {
             (Side::Both, Side::Average)
         } else {
