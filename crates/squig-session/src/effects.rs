@@ -2,10 +2,15 @@
 //! The thread that talks to EasyEffects. One request at a time, in order.
 
 use serde::Serialize;
-use squig_easyfx::{EasyEffects, Preview};
+use squig_easyfx::{EasyEffects, EasyFxError, EqSettings, Preview};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 type Work = Box<dyn FnOnce(&EasyEffects, &mut Option<Preview>) + Send>;
+
+/// Shortest time between two updates of the live preview.
+const UPDATE_EVERY: Duration = Duration::from_millis(40);
 
 /// What the bottom bar shows.
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
@@ -35,6 +40,8 @@ pub enum Busy {
     Applying,
     Restoring,
     Starting,
+    /// The live preview starts.
+    Preview,
 }
 
 pub struct Effects {
@@ -44,6 +51,10 @@ pub struct Effects {
     /// A status request is on its way.
     pub asking: bool,
     pub previewing: bool,
+    /// What the live preview has got last.
+    pub sent: Option<EqSettings>,
+    /// The newest settings that the preview does not have yet.
+    waiting: Arc<Mutex<Option<EqSettings>>>,
 }
 
 impl Effects {
@@ -73,6 +84,8 @@ impl Effects {
             busy: None,
             asking: false,
             previewing: false,
+            sent: None,
+            waiting: Arc::default(),
         }
     }
 
@@ -84,4 +97,31 @@ impl Effects {
         let sent = |sender: &Sender<Work>| sender.send(Box::new(work)).is_ok();
         self.sender.as_ref().is_some_and(sent)
     }
+
+    /// Sends the newest settings to the live preview. Older ones that did not go out yet are dropped, and then
+    /// `done` is not called and the result is `false`.
+    pub fn update_preview(
+        &self,
+        settings: EqSettings,
+        done: impl FnOnce(&EasyEffects, &mut Option<Preview>, Result<(), EasyFxError>) + Send + 'static,
+    ) -> bool {
+        if open(&self.waiting).replace(settings).is_some() {
+            return false;
+        }
+        let waiting = Arc::clone(&self.waiting);
+        self.send(move |easyeffects, preview| {
+            let started = Instant::now();
+            let settings = open(&waiting).take();
+            let result = match (&settings, preview.as_mut()) {
+                (Some(settings), Some(preview)) => easyeffects.update_preview(preview, settings),
+                _ => Ok(()),
+            };
+            done(easyeffects, preview, result);
+            std::thread::sleep(UPDATE_EVERY.saturating_sub(started.elapsed()));
+        })
+    }
+}
+
+fn open(slot: &Mutex<Option<EqSettings>>) -> MutexGuard<'_, Option<EqSettings>> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner)
 }

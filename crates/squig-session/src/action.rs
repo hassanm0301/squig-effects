@@ -33,6 +33,25 @@ pub enum NormalizationMode {
     Hz,
 }
 
+/// What the keys and the mouse wheel change step by step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Knob {
+    Freq,
+    Gain,
+    Q,
+}
+
+/// Formats that other programs read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    /// Parametric filters of Equalizer APO.
+    Apo,
+    /// One line with many points.
+    Graphic,
+}
+
 /// One request, written in JSON as `{"action": "show", "phone": 3, "add": true}`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
@@ -188,7 +207,28 @@ pub enum Action {
         #[serde(default)]
         gesture: Option<u32>,
     },
+    /// Moves a band to a place on the graph.
+    DragBand {
+        band: usize,
+        x: f64,
+        y: f64,
+        gesture: u32,
+    },
+    /// Changes the selected band, or the given one, by a number of steps.
+    Nudge {
+        #[serde(default)]
+        band: Option<usize>,
+        knob: Knob,
+        steps: f64,
+        #[serde(default)]
+        fine: bool,
+    },
     AddBand,
+    /// Adds a peak at a place on the graph.
+    AddPoint {
+        x: f64,
+        y: f64,
+    },
     RemoveBand {
         band: usize,
     },
@@ -208,6 +248,48 @@ pub enum Action {
     Sort,
     Undo,
     Redo,
+    /// Searches for bands that bring the headphone close to the target, and replaces the present ones.
+    AutoEq {
+        limits: squig_core::autoeq::Options,
+    },
+    CancelAutoEq,
+    /// Replaces the bands with those in a file for Equalizer APO.
+    ImportEq {
+        file: String,
+    },
+    /// Writes the open EQ, or one from the library, to a file for other programs.
+    ExportEq {
+        file: String,
+        format: Format,
+        #[serde(default)]
+        path: Option<String>,
+    },
+
+    // The library
+    /// Shows the EQs in one model's folder, or all of them.
+    LibraryModel {
+        #[serde(default)]
+        folder: Option<String>,
+    },
+    /// Opens an EQ of any model in the equalizer.
+    OpenSaved {
+        path: String,
+    },
+    /// Opens the apply dialog for an EQ in the library.
+    ApplySaved {
+        path: String,
+    },
+    RenameSaved {
+        path: String,
+        name: String,
+    },
+    DuplicateSaved {
+        path: String,
+    },
+    /// Moves an EQ to the trash.
+    DeleteSaved {
+        path: String,
+    },
 
     // EasyEffects
     Poll,
@@ -216,6 +298,14 @@ pub enum Action {
     /// Opens the apply dialog.
     PrepareApply,
     CancelApply,
+    /// Turns the live preview on or off.
+    Preview {
+        on: bool,
+    },
+    /// Decides what happens with the effects of a preview that never ended.
+    InterruptedPreview {
+        restore: bool,
+    },
     Apply {
         name: String,
         /// Number of the device in the dialog's list, to load the EQ automatically for it.

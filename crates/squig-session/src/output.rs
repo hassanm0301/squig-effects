@@ -3,10 +3,11 @@
 
 use crate::action::Action;
 use crate::effects::{Busy, Condition};
+use crate::preview;
 use crate::session::{Session, Tone, cache_folder, default_library};
 use crate::text::{self, Text};
 use serde::Serialize;
-use squig_easyfx::{Backup, Device, Reason, Status, preset_name};
+use squig_easyfx::{Backup, Device, EqSettings, Reason, Status, preset_name};
 use squig_library::Library;
 use squig_library::names::{MAX_NAME, clean};
 use std::path::PathBuf;
@@ -21,6 +22,8 @@ pub(crate) struct ApplyDialog {
     pub current: Option<usize>,
     /// The list of devices is on its way.
     pub loading: bool,
+    #[serde(skip)]
+    pub settings: EqSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -45,7 +48,7 @@ pub(crate) struct Preferences {
 }
 
 impl BackupRow {
-    fn new(backup: &Backup) -> Option<Self> {
+    pub fn new(backup: &Backup) -> Option<Self> {
         Some(Self {
             id: backup.folder.file_name()?.to_str()?.to_owned(),
             time: backup.time().format(&Rfc3339).ok()?,
@@ -64,9 +67,16 @@ impl Session {
             return;
         }
         self.effects.asking = self.ask_effects(
-            |easyeffects, _| easyeffects.status(),
-            |session, status| {
+            |easyeffects, preview| {
+                let status = easyeffects.status();
+                let ended = preview::check(easyeffects, preview, &status);
+                (status, ended)
+            },
+            |session, (status, ended)| {
                 session.effects.asking = false;
+                if let Some(ended) = ended {
+                    session.preview_ended(ended);
+                }
                 let condition = match status {
                     Ok(Status::NotInstalled) => Condition::Missing,
                     Ok(Status::FlatpakOnly) => Condition::Flatpak,
@@ -97,7 +107,7 @@ impl Session {
     }
 
     /// Asks again even if an older question has not been answered yet.
-    fn poll_again(&mut self) {
+    pub(crate) fn poll_again(&mut self) {
         self.effects.asking = false;
         self.poll_effects();
     }
@@ -105,17 +115,7 @@ impl Session {
     pub(crate) fn start_effects(&mut self) {
         self.effects.busy = Some(Busy::Starting);
         self.ask_effects(
-            |easyeffects, _| {
-                easyeffects.start()?;
-                // It needs a moment until it answers.
-                for _ in 0..50 {
-                    if matches!(easyeffects.status(), Ok(Status::Running { .. })) {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-                Ok::<_, squig_easyfx::EasyFxError>(())
-            },
+            |easyeffects, _| preview::start_and_wait(easyeffects),
             |session, result| {
                 session.effects.busy = None;
                 if let Err(error) = result {
@@ -144,11 +144,18 @@ impl Session {
     }
 
     pub(crate) fn prepare_apply(&mut self) {
+        let rate = self.sample_rate();
         let Some(editor) = &self.editor else {
             return;
         };
+        let name = preset_name(&editor.source.full_name(), editor.name.trim());
+        self.ask_to_apply(name, editor.settings(rate));
+    }
+
+    pub(crate) fn ask_to_apply(&mut self, name: String, settings: EqSettings) {
         self.apply = Some(ApplyDialog {
-            name: preset_name(&editor.source.full_name(), editor.name.trim()),
+            name,
+            settings,
             loading: true,
             ..ApplyDialog::default()
         });
@@ -175,12 +182,11 @@ impl Session {
     }
 
     pub(crate) fn apply(&mut self, name: &str, device: Option<usize>) {
-        let rate = self.sample_rate();
-        let (Some(editor), Some(dialog)) = (&self.editor, self.apply.take()) else {
+        let Some(dialog) = self.apply.take() else {
             return;
         };
         let name = clean(name, MAX_NAME);
-        let settings = editor.settings(rate);
+        let settings = dialog.settings;
         let device = device.and_then(|index| dialog.devices.into_iter().nth(index));
         self.effects.busy = Some(Busy::Applying);
         self.ask_effects(
@@ -377,5 +383,6 @@ impl Session {
         self.settings.library = (!is_default).then_some(root);
         self.save_settings();
         self.say(Tone::Good, Text::with(text::LIBRARY_MOVED, &[&name]));
+        self.read_library();
     }
 }

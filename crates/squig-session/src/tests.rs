@@ -29,6 +29,11 @@ impl Bench {
     fn start(dir: TempDir, with_effects: bool, link: Option<&str>) -> Self {
         let folders = Folders::below(dir.path());
         let fake = with_effects.then(|| Fake::start(&folders));
+        Self::with(dir, fake, link)
+    }
+
+    fn with(dir: TempDir, fake: Option<Fake>, link: Option<&str>) -> Self {
+        let folders = Folders::below(dir.path());
         let program = fake.as_ref().map(|fake| fake.program("8.3.3"));
         let (sender, events) = channel();
         let setup = Setup {
@@ -36,6 +41,7 @@ impl Bench {
             easyeffects: Some(EasyEffects::with_program(&folders, program)),
             folders,
             link: link.map(str::to_owned),
+            trash: |path| std::fs::remove_file(path),
         };
         let session = Session::new(setup, move |event| {
             let _ = sender.send(event);
@@ -56,6 +62,31 @@ impl Bench {
         let Self { dir, .. } = self;
         let _ = std::fs::remove_dir_all(dir.path().join("run"));
         Self::start(dir, true, None)
+    }
+
+    /// Ends the session without any goodbye. EasyEffects goes on.
+    fn crash(self) -> Self {
+        let Self { dir, fake, .. } = self;
+        Self::with(dir, fake, None)
+    }
+
+    /// Opens the first model in the equalizer.
+    fn open_equalizer(&mut self) {
+        self.open_sample();
+        self.send(json!({"action": "page", "page": "equalizer"}));
+    }
+
+    fn effects(&self) -> std::sync::MutexGuard<'_, squig_easyfx::fake::Inner> {
+        self.fake.as_ref().unwrap().lock()
+    }
+
+    /// A setting that EasyEffects has.
+    fn heard(&self, address: &str) -> f64 {
+        self.effects().get(address).trim().parse().unwrap()
+    }
+
+    fn band(&self, index: usize) -> squig_core::Band {
+        serde_json::from_value(self.eq()["bands"][index].clone()).unwrap()
     }
 
     fn settle(&mut self) {
@@ -477,4 +508,337 @@ fn a_broken_settings_file_is_kept() {
     let bench = Bench::start(dir, true, None);
     assert_eq!(bench.messages(), [crate::text::SETTINGS_BROKEN]);
     assert!(folder.join("settings.toml.broken").exists());
+}
+
+const MINE: &str = r#"{"output": {"blocklist": [], "plugins_order": ["bass_enhancer#0"], "bass_enhancer#0": {"amount": 3.0}}}"#;
+
+fn bench_with_effects() -> Bench {
+    let mut bench = Bench::new();
+    let mine = serde_json::from_str(MINE).unwrap();
+    bench.fake.as_ref().unwrap().load("Mine", &mine);
+    bench.effects().set("bass_enhancer:0:amount", "3");
+    bench.open_equalizer();
+    bench
+}
+
+#[test]
+fn points_follow_the_pointer() {
+    let mut bench = Bench::new();
+    bench.open_equalizer();
+    bench.send(json!({"action": "area", "left": 0, "top": 0, "width": 1000, "height": 400}));
+    let place = |bench: &Bench, band: usize| {
+        let point = &bench.view(Section::Graph)["points"][band];
+        (point["x"].as_f64().unwrap(), point["y"].as_f64().unwrap())
+    };
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 3.0}));
+    let to =
+        |x: f64, y: f64| json!({"action": "dragBand", "band": 2, "x": x, "y": y, "gesture": 9});
+    for (kind, q) in [("PK", 1.4), ("PK", 12.0), ("LSQ", 0.7), ("HSQ", 0.7)] {
+        bench.send(json!({"action": "changeBand", "band": 2, "type": kind, "q": q}));
+        for (x, y) in [(300.0, 150.0), (420.0, 230.0), (610.0, 120.0)] {
+            bench.send(to(x, y));
+            let (at_x, at_y) = place(&bench, 2);
+            assert!((at_x - x).abs() < 2.0, "{kind} {q}: {at_x} {x}");
+            // A tenth of a dB is one pixel. Narrow bands jump a bit from one point of the grid to the next.
+            assert!((at_y - y).abs() < 4.0, "{kind} {q}: {at_y} {y}");
+        }
+    }
+    assert_eq!(bench.eq()["selected"], 2);
+    // The baseline changes what the graph shows, but not how points move.
+    let key = bench.key("Aurora One (Leather Pads)");
+    bench.send(json!({"action": "baseline", "key": key}));
+    bench.send(to(500.0, 180.0));
+    assert!((place(&bench, 2).1 - 180.0).abs() < 4.0);
+
+    let count = bench.eq()["bands"].as_array().unwrap().len();
+    bench.send(json!({"action": "addPoint", "x": 700, "y": 150}));
+    let (x, y) = place(&bench, count);
+    assert!(
+        (x - 700.0).abs() < 2.0 && (y - 150.0).abs() < 4.0,
+        "{x} {y}"
+    );
+    assert_eq!(bench.eq()["selected"], count);
+}
+
+#[test]
+fn keys_and_wheel_change_a_band() {
+    let mut bench = Bench::new();
+    bench.open_equalizer();
+    bench.send(json!({"action": "nudge", "knob": "gain", "steps": 1}));
+    assert_eq!(bench.eq()["dirty"], false);
+    bench.send(json!({"action": "selectBand", "band": 0}));
+    bench.send(json!({"action": "nudge", "knob": "gain", "steps": 3}));
+    bench.send(json!({"action": "nudge", "knob": "gain", "steps": -1, "fine": true}));
+    assert_eq!(bench.band(0).gain, 1.4);
+    bench.send(json!({"action": "nudge", "knob": "freq", "steps": 24}));
+    assert_eq!(bench.band(0).freq, 64.0);
+    bench.send(json!({"action": "nudge", "knob": "freq", "steps": -1, "fine": true}));
+    assert_eq!(bench.band(0).freq, 63.5);
+    bench.send(json!({"action": "nudge", "band": 3, "knob": "q", "steps": 8}));
+    assert_eq!(bench.band(3).q, 2.82);
+}
+
+#[test]
+fn previews_every_change_and_goes_back() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "preview", "on": true}));
+    assert_eq!(bench.view(Section::Status)["previewing"], true);
+    assert_eq!(bench.heard("equalizer:0:left:band0Gain"), 4.0);
+    for gain in 0..50 {
+        let change = json!({"action": "changeBand", "band": 5, "gain": -0.1 * f64::from(gain)});
+        // Without waiting for the last one.
+        bench
+            .session
+            .handle(serde_json::from_value(change).unwrap());
+    }
+    bench.settle();
+    assert_eq!(bench.heard("equalizer:0:right:band0Gain"), -4.9);
+    bench.send(json!({"action": "flat"}));
+    assert_eq!(bench.heard("equalizer:0:right:band0Type"), 0.0);
+
+    bench.send(json!({"action": "quit"}));
+    assert_eq!(bench.view(Section::Status)["quit"], true);
+    assert_eq!(bench.view(Section::Status)["previewing"], false);
+    assert_eq!(bench.effects().preset, "Mine");
+    assert_eq!(bench.heard("bass_enhancer:0:amount"), 3.0);
+}
+
+#[test]
+fn applying_ends_the_preview() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "preview", "on": true}));
+    bench.send(json!({"action": "prepareApply"}));
+    bench.send(json!({"action": "apply", "name": "New"}));
+    assert_eq!(bench.view(Section::Status)["previewing"], false);
+    assert_eq!(bench.effects().preset, "New");
+    let backups = bench.view(Section::Preferences)["backups"].clone();
+    assert_eq!(backups[0]["preset"], "Mine", "{backups}");
+}
+
+#[test]
+fn another_preset_ends_the_preview() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "preview", "on": true}));
+    let other = serde_json::from_str(MINE).unwrap();
+    bench.fake.as_ref().unwrap().load("Other", &other);
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    assert_eq!(bench.view(Section::Status)["previewing"], false);
+    assert_eq!(bench.messages(), [crate::text::PREVIEW_LEFT]);
+    assert_eq!(bench.effects().preset, "Other");
+    assert_eq!(bench.view(Section::Status)["interrupted"], Value::Null);
+
+    // The regular look at EasyEffects notices it, too.
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "preview", "on": true}));
+    bench
+        .fake
+        .as_ref()
+        .unwrap()
+        .load("Other", &serde_json::from_str(MINE).unwrap());
+    bench.send(json!({"action": "poll"}));
+    assert_eq!(bench.messages(), [crate::text::PREVIEW_LEFT]);
+}
+
+#[test]
+fn offers_to_restore_after_a_crash() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "preview", "on": true}));
+    let mut bench = bench.crash();
+    assert_eq!(bench.view(Section::Status)["interrupted"]["preset"], "Mine");
+    bench.send(json!({"action": "interruptedPreview", "restore": true}));
+    assert_eq!(bench.effects().preset, "Mine");
+    assert_eq!(bench.messages(), [crate::text::RESTORED]);
+    let bench = bench.crash();
+    assert_eq!(bench.view(Section::Status)["interrupted"], Value::Null);
+}
+
+#[test]
+fn keeps_a_preview_if_the_user_wants_it() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "preview", "on": true}));
+    let mut bench = bench.crash();
+    bench.send(json!({"action": "interruptedPreview", "restore": false}));
+    assert_eq!(bench.heard("equalizer:0:left:band0Gain"), 4.0);
+    let bench = bench.crash();
+    assert_eq!(bench.view(Section::Status)["interrupted"], Value::Null);
+}
+
+#[test]
+fn easyeffects_may_stop_during_a_preview() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "preview", "on": true}));
+    bench.effects().quit_after = Some(0);
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    let status = bench.view(Section::Status);
+    assert_eq!(status["previewing"], false);
+    assert_eq!(status["interrupted"]["preset"], "Mine");
+    assert_eq!(bench.messages(), [crate::text::PREVIEW_STOPPED]);
+}
+
+#[test]
+fn searches_for_an_eq() {
+    let mut bench = Bench::new();
+    bench.open_equalizer();
+    assert_eq!(bench.eq()["canSearch"], true);
+    let distance = |bench: &Bench| {
+        let lines = &bench.session.graph.lines;
+        let (target, eq) = (lines[0].curve.levels(), lines[2].curve.levels());
+        target
+            .iter()
+            .zip(eq)
+            .map(|(a, b)| (a - b).abs())
+            .sum::<f64>()
+            / target.len() as f64
+    };
+    let before = distance(&bench);
+    let limits = json!({"bands": 5, "freq": [20, 10000], "q": [0.5, 2], "gain": [-12, 12]});
+    bench.send(json!({"action": "autoEq", "limits": limits}));
+    assert!(
+        distance(&bench) < before / 2.0,
+        "{before} {}",
+        distance(&bench)
+    );
+    assert_eq!(bench.eq()["bands"].as_array().unwrap().len(), 5);
+    bench.send(json!({"action": "undo"}));
+    assert_eq!(bench.eq()["bands"].as_array().unwrap().len(), 10);
+
+    // A stopped search changes nothing.
+    let limits = json!({"bands": 20, "freq": [20, 20000], "q": [0.1, 5], "gain": [-20, 20]});
+    let search = json!({"action": "autoEq", "limits": limits});
+    bench
+        .session
+        .handle(serde_json::from_value(search).unwrap());
+    bench.send(json!({"action": "cancelAutoEq"}));
+    assert_eq!(bench.eq()["searching"], false);
+    assert_eq!(bench.eq()["bands"].as_array().unwrap().len(), 10);
+
+    bench.send(json!({"action": "equalizerTarget", "name": ""}));
+    assert_eq!(bench.eq()["canSearch"], false);
+}
+
+#[test]
+fn exchanges_eqs_with_other_programs() {
+    let mut bench = Bench::new();
+    bench.open_equalizer();
+    let file = bench.dir.path().join("an eq.txt");
+    let text =
+        "Preamp: -3 dB\nFilter 1: ON PK Fc 105 Hz Gain 3.0 dB Q 0.70\nFilter 2: ON NO Fc 50 Hz\n";
+    std::fs::write(&file, text).unwrap();
+    let address = url::Url::from_file_path(&file).unwrap();
+    bench.send(json!({"action": "importEq", "file": address}));
+    let message = bench.view(Section::Status)["messages"][0].clone();
+    assert_eq!(message["text"], crate::text::IMPORTED);
+    assert_eq!(message["detail"]["args"][0], "1");
+    assert_eq!(bench.eq()["bands"].as_array().unwrap().len(), 1);
+    assert_eq!(bench.band(0).freq, 105.0);
+
+    bench.send(json!({"action": "exportEq", "file": file, "format": "apo"}));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("Filter 1: ON PK Fc 105 Hz Gain 3.0 dB Q 0.70"),
+        "{text}"
+    );
+    bench.send(json!({"action": "exportEq", "file": file, "format": "graphic"}));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.starts_with("GraphicEQ: 20 "), "{text}");
+    bench.send(json!({"action": "importEq", "file": file}));
+    assert!(
+        bench
+            .messages()
+            .contains(&crate::text::IMPORT_NOTHING.to_owned())
+    );
+    assert_eq!(bench.eq()["bands"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn looks_after_the_library() {
+    let mut bench = bench_with_effects();
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "saveEq"}));
+    let fern = bench.phone("Fern");
+    bench.send(json!({"action": "show", "phone": fern}));
+    let key = bench.key("Hinterland Fern");
+    bench.send(json!({"action": "equalize", "key": key}));
+    bench.send(json!({"action": "renameEq", "name": "Second"}));
+    bench.send(json!({"action": "saveEq"}));
+    bench.send(json!({"action": "page", "page": "library"}));
+    let library = bench.view(Section::Library).clone();
+    assert_eq!(library["count"], 2, "{library}");
+    assert_eq!(library["repos"][0]["models"][0]["name"], "Aurora One");
+    let folder = &library["repos"][0]["models"][0]["path"];
+    bench.send(json!({"action": "libraryModel", "folder": folder}));
+    let eq = bench.view(Section::Library)["eqs"][0].clone();
+    assert_eq!(
+        bench.view(Section::Library)["eqs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!((&eq["name"], &eq["bands"]), (&json!("My EQ"), &json!(1)));
+    let path = &eq["path"];
+
+    // From the library straight to EasyEffects.
+    bench.send(json!({"action": "applySaved", "path": path}));
+    bench.send(json!({"action": "apply", "name": "Direct"}));
+    assert_eq!(bench.heard("equalizer:0:left:band0Gain"), 4.0);
+
+    bench.send(json!({"action": "openSaved", "path": path}));
+    assert_eq!(bench.eq()["model"], "Aurora One");
+    assert_eq!(bench.eq()["path"], *path);
+    assert_eq!(bench.view(Section::Status)["page"], "equalizer");
+
+    bench.send(json!({"action": "renameSaved", "path": path, "name": "Third"}));
+    assert_eq!(bench.eq()["name"], "Third");
+    assert_eq!(bench.eq()["dirty"], false);
+    let path = bench.eq()["path"].clone();
+    bench.send(json!({"action": "duplicateSaved", "path": path}));
+    assert_eq!(
+        bench.view(Section::Library)["eqs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    bench.send(json!({"action": "deleteSaved", "path": path}));
+    assert_eq!(bench.view(Section::Library)["count"], 2);
+    assert_eq!(bench.eq()["path"], Value::Null);
+    assert!(
+        bench
+            .messages()
+            .contains(&crate::text::EQ_DELETED.to_owned())
+    );
+}
+
+#[test]
+fn opens_a_saved_eq_of_another_repo() {
+    let mut bench = Bench::new();
+    bench.open_equalizer();
+    bench.send(json!({"action": "changeBand", "band": 5, "gain": 4.0}));
+    bench.send(json!({"action": "saveEq"}));
+    let path = bench.eq()["path"].clone();
+    let file = PathBuf::from(path.as_str().unwrap());
+
+    // The repo is not open yet.
+    let mut bench = bench.restart();
+    bench.send(json!({"action": "openRepo", "id": "earlobe"}));
+    bench.send(json!({"action": "openSaved", "path": path}));
+    assert_eq!(bench.eq()["repo"], "Sample Lab");
+    assert_eq!(bench.eq()["error"], Value::Null);
+    assert_eq!(bench.line_names().len(), 3);
+
+    // A repo that is gone does not make the EQ useless.
+    let text = std::fs::read_to_string(&file).unwrap();
+    let text = text
+        .replace("sample.squig.link", "quietroom.squig.link")
+        .replace("\"sample\"", "\"quietroom\"");
+    std::fs::write(&file, text).unwrap();
+    let mut bench = bench.restart();
+    bench.send(json!({"action": "openSaved", "path": path}));
+    assert_eq!(bench.eq()["model"], "Aurora One");
+    assert_eq!(bench.eq()["error"]["text"], crate::text::REPO_OFFLINE);
+    assert_eq!(bench.band(5).gain, 4.0);
 }

@@ -12,14 +12,16 @@ mod effects;
 mod equalize;
 mod graph;
 mod output;
+mod preview;
 pub mod sample;
 mod search;
 mod session;
+mod shelf;
 #[cfg(test)]
 mod tests;
 pub mod text;
 mod view;
 
 pub use action::{Action, Page};
-pub use session::{Event, Session, Setup, cache_folder};
+pub use session::{Event, Session, Setup, Trash, cache_folder};
 pub use view::Section;

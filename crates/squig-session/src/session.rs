@@ -5,7 +5,8 @@ use crate::browse::Sites;
 use crate::editor::Editor;
 use crate::effects::Effects;
 use crate::graph::{Graph, Item, Key, Load, Look, readout};
-use crate::output::{ApplyDialog, Preferences};
+use crate::output::{ApplyDialog, BackupRow, Preferences};
+use crate::shelf::Shelf;
 use crate::text::{self, Text};
 use crate::view::{Section, Views};
 use serde::Serialize;
@@ -14,13 +15,21 @@ use squig_easyfx::EasyEffects;
 use squig_library::folders::Folders;
 use squig_library::{Library, NormalizationChoice, Settings};
 use squig_repo::{Http, RepoError};
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 const MAX_MESSAGES: usize = 3;
 
 /// The result of work on another thread.
 pub struct Event(Box<dyn FnOnce(&mut Session) + Send>);
+
+impl Event {
+    pub(crate) fn new(run: impl FnOnce(&mut Session) + Send + 'static) -> Self {
+        Self(Box::new(run))
+    }
+}
 
 type Post = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -32,7 +41,11 @@ pub struct Setup {
     pub easyeffects: Option<EasyEffects>,
     /// A squig.link address to open.
     pub link: Option<String>,
+    /// Moves a file to the trash.
+    pub trash: Trash,
 }
+
+pub type Trash = fn(&Path) -> io::Result<()>;
 
 /// Where downloads are kept.
 pub fn cache_folder(folders: &Folders) -> PathBuf {
@@ -66,9 +79,9 @@ pub(crate) struct Message {
 pub struct Session {
     pub(crate) folders: Folders,
     pub(crate) http: Arc<Http>,
-    post: Post,
+    pub(crate) post: Post,
     /// Number of results that are still on their way.
-    running: usize,
+    pub(crate) running: usize,
     next: u32,
 
     pub(crate) settings: Settings,
@@ -86,10 +99,16 @@ pub struct Session {
     pub(crate) graph: Graph,
     prepared_for: Option<Look>,
     pub(crate) editor: Option<Editor>,
+    /// The running AutoEQ search: its number, and a switch that stops it.
+    pub(crate) search: Option<(u32, Arc<AtomicBool>)>,
+    pub(crate) shelf: Shelf,
     pub(crate) effects: Effects,
+    /// Backup of a live preview that never ended.
+    pub(crate) interrupted: Option<BackupRow>,
     pub(crate) apply: Option<ApplyDialog>,
     pub(crate) preferences: Preferences,
     pub(crate) views: Views,
+    pub(crate) trash: Trash,
 }
 
 impl Session {
@@ -120,7 +139,11 @@ impl Session {
             graph: Graph::default(),
             prepared_for: None,
             editor: None,
+            search: None,
+            shelf: Shelf::default(),
+            trash: setup.trash,
             effects: Effects::new(setup.easyeffects),
+            interrupted: None,
             apply: None,
             preferences: Preferences::default(),
             views: Views::default(),
@@ -189,10 +212,10 @@ impl Session {
         let post = Arc::clone(&self.post);
         std::thread::spawn(move || {
             let result = work();
-            post(Event(Box::new(move |session| {
+            post(Event::new(move |session| {
                 session.running -= 1;
                 done(session, result);
-            })));
+            }));
         });
     }
 
@@ -205,10 +228,10 @@ impl Session {
         let post = Arc::clone(&self.post);
         let sent = self.effects.send(move |easyeffects, preview| {
             let result = work(easyeffects, preview);
-            post(Event(Box::new(move |session| {
+            post(Event::new(move |session| {
                 session.running -= 1;
                 done(session, result);
-            })));
+            }));
         });
         self.running += usize::from(sent);
         sent
@@ -329,6 +352,7 @@ impl Session {
         self.prepared_for = Some(look);
         let (lines, plot) = (self.lines(), self.plot());
         self.graph.draw(lines, &plot);
+        self.follow_with_preview();
         self.update_views();
     }
 
@@ -354,7 +378,10 @@ impl Session {
             }
             Action::Unsaved { answer } => self.answer_unsaved(answer),
             Action::Quit => {
-                if self.may_leave(Action::Quit) {
+                if !self.may_leave(Action::Quit) {
+                } else if self.effects.previewing {
+                    self.stop_preview(true);
+                } else {
                     self.quit = true;
                 }
             }
@@ -423,6 +450,7 @@ impl Session {
             }
             Action::RenameEq { .. }
             | Action::ChangeBand { .. }
+            | Action::Nudge { .. }
             | Action::AddBand
             | Action::RemoveBand { .. }
             | Action::BandCount { .. }
@@ -432,12 +460,35 @@ impl Session {
             | Action::Sort
             | Action::Undo
             | Action::Redo => self.edit(action),
+            Action::DragBand {
+                band,
+                x,
+                y,
+                gesture,
+            } => self.drag_band(band, x, y, gesture),
+            Action::AddPoint { x, y } => self.add_point(x, y),
+            Action::AutoEq { limits } => self.auto_eq(limits),
+            Action::CancelAutoEq => self.cancel_auto_eq(),
+            Action::ImportEq { file } => self.import_eq(&file),
+            Action::ExportEq { file, format, path } => {
+                self.export_eq(&file, format, path.as_deref());
+            }
+
+            Action::LibraryModel { folder } => self.show_folder(folder),
+            Action::OpenSaved { path } => self.open_saved(path),
+            Action::ApplySaved { path } => self.apply_saved(&path),
+            Action::RenameSaved { path, name } => self.rename_saved(&path, &name),
+            Action::DuplicateSaved { path } => self.duplicate_saved(&path),
+            Action::DeleteSaved { path } => self.delete_saved(&path),
 
             Action::Poll => self.poll_effects(),
             Action::StartEffects => self.start_effects(),
             Action::ToggleEffects => self.toggle_effects(),
             Action::PrepareApply => self.prepare_apply(),
             Action::CancelApply => self.apply = None,
+            Action::Preview { on: true } => self.start_preview(),
+            Action::Preview { on: false } => self.stop_preview(false),
+            Action::InterruptedPreview { restore } => self.end_interrupted(restore),
             Action::Apply { name, device } => self.apply(&name, device),
             Action::Restore { backup } => self.restore(&backup),
 
@@ -454,6 +505,9 @@ impl Session {
 
     fn go_to(&mut self, page: Page) {
         self.page = page;
+        if page == Page::Library {
+            self.read_library();
+        }
         if page == Page::Equalizer && self.editor.is_none() {
             let key = self.graph.phones().next().map(|item| item.key);
             if let Some(key) = key {

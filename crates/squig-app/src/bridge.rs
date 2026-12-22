@@ -44,6 +44,7 @@ pub mod qobject {
         #[qproperty(QString, targets, READ, NOTIFY)]
         #[qproperty(QString, graph, READ, NOTIFY)]
         #[qproperty(QString, equalizer, READ, NOTIFY)]
+        #[qproperty(QString, library, READ, NOTIFY)]
         #[qproperty(QString, apply, READ, NOTIFY)]
         #[qproperty(QString, preferences, READ, NOTIFY)]
         /// Size of the window when it was closed last, as JSON.
@@ -84,6 +85,7 @@ pub struct BackendRust {
     targets: QString,
     graph: QString,
     equalizer: QString,
+    library: QString,
     apply: QString,
     preferences: QString,
 
@@ -102,6 +104,8 @@ impl cxx_qt::Initialize for qobject::Backend {
                 http: Http::with_transport(Box::new(SampleSite), None),
                 easyeffects: None,
                 link: Some(sample::LINK.to_owned()),
+                // Made-up EQs have no place in the user's trash.
+                trash: |path| std::fs::remove_file(path),
             },
             None => {
                 let folders = Folders::from_env();
@@ -110,6 +114,7 @@ impl cxx_qt::Initialize for qobject::Backend {
                     easyeffects: Some(EasyEffects::new(&folders)),
                     folders,
                     link: options.link,
+                    trash: |path| trash::delete(path).map_err(std::io::Error::other),
                 }
             }
         };
@@ -211,6 +216,10 @@ impl qobject::Backend {
                 Section::Equalizer => {
                     rust.equalizer = text;
                     self.as_mut().equalizer_changed();
+                }
+                Section::Library => {
+                    rust.library = text;
+                    self.as_mut().library_changed();
                 }
                 Section::Apply => {
                     rust.apply = text;

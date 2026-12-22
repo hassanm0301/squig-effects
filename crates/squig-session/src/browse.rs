@@ -103,6 +103,7 @@ impl Session {
             None => {}
         }
         self.load_sites();
+        self.find_interrupted_preview();
         self.poll_effects();
     }
 

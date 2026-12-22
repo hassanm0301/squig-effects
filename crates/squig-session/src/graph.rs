@@ -105,6 +105,16 @@ pub struct Look {
     pub zoom: Zoom,
 }
 
+impl Look {
+    /// The level around which curves lie.
+    pub fn middle(&self) -> f64 {
+        match self.normalization {
+            Normalization::Db(phon) => phon,
+            Normalization::Hz(_) => 60.0,
+        }
+    }
+}
+
 impl Item {
     pub fn new(key: Key, kind: Kind, name: String, repo: Arc<OpenRepo>, color: i32) -> Self {
         Self {
@@ -413,11 +423,7 @@ impl Graph {
     }
 
     pub fn plot(&self, look: &Look, has_baseline: bool) -> Plot {
-        let center = match look.normalization {
-            _ if has_baseline => 0.0,
-            Normalization::Db(phon) => phon,
-            Normalization::Hz(_) => 60.0,
-        };
+        let center = if has_baseline { 0.0 } else { look.middle() };
         let [left, top, width, height] = self.area;
         Plot {
             left,

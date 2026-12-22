@@ -81,9 +81,18 @@ texts! {
     APPLY_BROKEN = "The EQ was not applied, and your effects could not be brought back completely. They are in the newest backup.";
     RESTORED = "Your earlier effects are active again.";
     RESTORED_PARTLY = "Your earlier effects are active again, but EasyEffects did not take over %1 settings.";
-    PREVIEW_ENDED = "Live preview has ended.";
+    PREVIEW_STOPPED = "Live preview has ended because EasyEffects does not answer.";
+    PREVIEW_OTHER = "EasyEffects does not use the live preview any more, so nothing was changed.";
     PREVIEW_LEFT = "Live preview has ended because another preset was loaded in EasyEffects.";
     BACKUPS_CLEARED = "All backups are deleted.";
+
+    IMPORTED = "%1 filters are imported.";
+    IMPORT_TOO_MANY = "The file has %1. Only the first %2 are used.";
+    IMPORT_SKIPPED = "%1 have a type that Squig Effects does not support.";
+    IMPORT_NOTHING = "The file has no filters that Squig Effects supports.";
+    EXPORTED = "The EQ is saved as %1.";
+    AUTOEQ_NOTHING = "The curve is already as close to the target as these limits allow.";
+    EQ_DELETED = "%1 is in the trash.";
 
     EQ_SAVED = "%1 is saved.";
     EQ_NAME_IN_USE = "This model already has an EQ named %1. Choose another name.";

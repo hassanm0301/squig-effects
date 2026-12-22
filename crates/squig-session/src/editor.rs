@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The EQ that is being edited, with undo.
 
+use crate::action::Knob;
 use crate::graph::{Item, Key, Kind, Look, eq_response};
+use squig_core::grid::nearest_index;
 use squig_core::{Band, Curve, FilterKind, filter};
 use squig_easyfx::EqSettings;
 use squig_library::{Entry, Preamp, SavedEq, Source};
@@ -242,13 +244,13 @@ impl Editor {
         }
     }
 
-    /// The equalized curve. Without a measurement it is the EQ alone, around the middle of the graph.
-    pub fn curve(&self, look: &Look, sample_rate: f64, middle: f64) -> Curve {
+    /// The curve with the given bands. Without a measurement it is the EQ alone, around the middle of the graph.
+    pub fn curve(&self, bands: &[Band], look: &Look, sample_rate: f64) -> Curve {
         let scale = self.parent.repo.config.smoothing_scale;
-        let response = eq_response(&self.content.bands, sample_rate, look.smoothing, scale);
+        let response = eq_response(bands, sample_rate, look.smoothing, scale);
         match self.parent.average() {
             Some(average) => average.plus(&response),
-            None => response.shifted(middle),
+            None => response.shifted(look.middle()),
         }
     }
 
@@ -351,6 +353,75 @@ impl Editor {
                 ..new
             };
         });
+    }
+
+    /// Changes a band by steps, as with the arrow keys.
+    pub fn nudge(&mut self, index: usize, knob: Knob, steps: f64, fine: bool) {
+        let Some(band) = self.content.bands.get(index) else {
+            return;
+        };
+        let mut change = BandChange::default();
+        match knob {
+            Knob::Freq => {
+                let octaves = steps / if fine { 96.0 } else { 24.0 };
+                let mut freq = round_frequency(band.freq * octaves.exp2());
+                if freq == band.freq {
+                    freq += steps.signum() * if freq < 100.0 { 0.1 } else { 1.0 };
+                }
+                change.freq = Some(freq);
+            }
+            Knob::Gain => change.gain = Some(band.gain + steps * if fine { 0.1 } else { 0.5 }),
+            Knob::Q => {
+                let doublings = steps / if fine { 32.0 } else { 8.0 };
+                change.q = Some(round(band.q * doublings.exp2(), 2));
+            }
+        }
+        self.change_band(index, &change, None);
+    }
+
+    /// Replaces all bands, for example with those of a file.
+    pub fn replace_bands(&mut self, bands: &[Band]) {
+        let bands: Vec<Band> = bands
+            .iter()
+            .take(MAX_BANDS)
+            .copied()
+            .map(within_limits)
+            .collect();
+        self.edit("", None, |content| content.bands = bands);
+        self.selected = None;
+    }
+
+    /// The EQ got another name or place in the library.
+    pub fn was_moved(&mut self, entry: &Entry) {
+        if self.name == self.saved.0 {
+            self.name.clone_from(&entry.eq.name);
+        }
+        self.saved.0.clone_from(&entry.eq.name);
+        self.path = Some(entry.path.clone());
+        self.created = Some(entry.eq.clone());
+    }
+
+    /// The gain with which a band brings the smoothed curve to `wanted` dB at its frequency.
+    pub fn gain_for(&self, band: Band, wanted: f64, sample_rate: f64, smoothing: f64) -> f64 {
+        let scale = self.parent.repo.config.smoothing_scale;
+        let at = nearest_index(band.freq);
+        // A shelf has half of its gain at its frequency.
+        let shelf = band.kind != FilterKind::Peak;
+        let mut gain = wanted * if shelf { 2.0 } else { 1.0 };
+        for _ in 0..3 {
+            let band = Band {
+                gain: gain.clamp(GAIN.0, GAIN.1),
+                enabled: true,
+                ..band
+            };
+            let effect = eq_response(&[band], sample_rate, smoothing, scale).levels()[at];
+            // Smoothing flattens narrow bands, so they need more.
+            if effect.abs() < 0.05 || (effect > 0.0) != (wanted > 0.0) {
+                break;
+            }
+            gain = (band.gain * wanted / effect).clamp(GAIN.0, GAIN.1);
+        }
+        round(gain.clamp(GAIN.0, GAIN.1), 1)
     }
 
     /// Adds a band, at a given place or in the widest gap between the others.
@@ -464,6 +535,18 @@ pub fn phone_name(kind: &Kind) -> String {
         }
         Kind::Target => String::new(),
     }
+}
+
+/// The model that a saved EQ was made for, if the repo still has it.
+pub fn find_variant(repo: &OpenRepo, source: &Source) -> Option<Kind> {
+    let (phone, variant) = repo.book.find_file(&source.file).or_else(|| {
+        let same = |p: &&squig_repo::Phone| p.brand == source.brand && p.name == source.model;
+        Some((repo.book.phones().find(same)?, 0))
+    })?;
+    Some(Kind::Phone {
+        phone: phone.clone(),
+        variant,
+    })
 }
 
 /// An item for a headphone in a repo.

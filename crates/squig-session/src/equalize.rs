@@ -1,22 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Editing and saving an EQ, and the lines that the graph shows.
 
-use crate::action::{Action, Page};
-use crate::editor::{Editor, source};
+use crate::action::{Action, Format, Page};
+use crate::editor::{BandChange, Editor, FREQUENCY, MAX_BANDS, source};
 use crate::graph::{EQ_KEY, Item, Key, Kind, Line, Load, Weight, item_lines};
 use crate::session::{Session, Tone};
 use crate::text::{self, Text};
+use squig_core::autoeq::{self, Options};
 use squig_core::color::curve_color;
-use squig_core::{Curve, Normalization};
-use squig_library::Library;
-use std::path::Path;
+use squig_core::grid::nearest_index;
+use squig_core::{Band, Curve, FilterKind, apo, filter};
+use squig_easyfx::EqSettings;
+use squig_library::{Library, SavedEq};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use url::Url;
 
 const NEW_NAME: &str = "My EQ";
 
+/// Largest file to import. Real ones have a few hundred bytes.
+const MAX_IMPORT: u64 = 1024 * 1024;
+
+/// File dialogs give addresses instead of paths.
+fn local_path(file: &str) -> PathBuf {
+    let from_address = |url: Url| (url.scheme() == "file").then(|| url.to_file_path().ok());
+    Url::parse(file)
+        .ok()
+        .and_then(from_address)
+        .flatten()
+        .unwrap_or_else(|| PathBuf::from(file))
+}
+
+fn read_text(path: &Path) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path)?;
+    file.take(MAX_IMPORT).read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// What a saved EQ sends to EasyEffects.
+pub(crate) fn saved_settings(eq: &SavedEq, sample_rate: f64) -> EqSettings {
+    EqSettings {
+        preamp: if eq.preamp.auto {
+            filter::auto_preamp(&eq.bands, sample_rate)
+        } else {
+            eq.preamp.db
+        },
+        bands: eq.bands.clone(),
+    }
+}
+
 impl Session {
     /// A copy of an item for the equalizer, which does not follow *Browse* any more.
-    fn adopt(&mut self, item: &Item) -> Item {
+    pub(crate) fn adopt(&mut self, item: &Item) -> Item {
         let mut copy = item.clone();
         copy.key = self.number();
         copy.request = 0;
@@ -25,7 +63,7 @@ impl Session {
     }
 
     /// Fetches the measurements that the equalizer does not have yet.
-    fn load_missing(&mut self) {
+    pub(crate) fn load_missing(&mut self) {
         let missing: Vec<Key> = self
             .editor
             .iter_mut()
@@ -180,6 +218,7 @@ impl Session {
                 editor.was_saved(&entry);
                 editor.entries = self.library.eqs(&editor.source);
                 self.say(Tone::Good, Text::with(text::EQ_SAVED, &[&entry.eq.name]));
+                self.read_library();
                 true
             }
             Err(error) => {
@@ -201,6 +240,16 @@ impl Session {
                 change,
                 gesture,
             } => editor.change_band(band, &change, gesture),
+            Action::Nudge {
+                band,
+                knob,
+                steps,
+                fine,
+            } if steps.is_finite() => {
+                if let Some(band) = band.or(editor.selected) {
+                    editor.nudge(band, knob, steps, fine);
+                }
+            }
             Action::AddBand => editor.add_band(None),
             Action::RemoveBand { band } => editor.remove_band(band),
             Action::BandCount { count } => editor.set_count(count),
@@ -216,15 +265,168 @@ impl Session {
         }
     }
 
+    /// What a band must add at a place on the graph so that the equalized curve goes through it.
+    fn wanted(&self, bands: &[Band], x: f64, y: f64) -> Option<(f64, f64)> {
+        let editor = self.editor.as_ref()?;
+        let plot = self.plot();
+        if !(x.is_finite() && y.is_finite()) {
+            return None;
+        }
+        let freq = plot.freq_at(x).clamp(FREQUENCY.0, FREQUENCY.1);
+        let at = nearest_index(freq);
+        let mut level = plot.level_at(y);
+        if let Some(baseline) = self.baseline() {
+            level += baseline.levels()[at];
+        }
+        let without = editor.curve(bands, &self.look(), self.sample_rate());
+        Some((freq, level - without.levels()[at]))
+    }
+
+    /// Moves a band so that its point is under the pointer.
+    pub(crate) fn drag_band(&mut self, index: usize, x: f64, y: f64, gesture: u32) {
+        let Some(editor) = &self.editor else {
+            return;
+        };
+        let mut others = editor.content.bands.clone();
+        let Some(band) = others.get_mut(index) else {
+            return;
+        };
+        let old = *band;
+        band.enabled = false;
+        let Some((freq, wanted)) = self.wanted(&others, x, y) else {
+            return;
+        };
+        let (rate, smoothing) = (self.sample_rate(), self.look().smoothing);
+        if let Some(editor) = &mut self.editor {
+            let gain = editor.gain_for(Band { freq, ..old }, wanted, rate, smoothing);
+            let change = BandChange {
+                freq: Some(freq),
+                gain: Some(gain),
+                ..BandChange::default()
+            };
+            editor.selected = Some(index);
+            editor.change_band(index, &change, Some(gesture));
+        }
+    }
+
+    pub(crate) fn add_point(&mut self, x: f64, y: f64) {
+        let Some(editor) = &self.editor else {
+            return;
+        };
+        let Some((freq, wanted)) = self.wanted(&editor.content.bands, x, y) else {
+            return;
+        };
+        let (rate, smoothing) = (self.sample_rate(), self.look().smoothing);
+        if let Some(editor) = &mut self.editor {
+            let band = Band::new(FilterKind::Peak, freq, 0.0, 1.0);
+            let gain = editor.gain_for(band, wanted, rate, smoothing);
+            editor.add_band(Some((freq, gain)));
+        }
+    }
+
+    pub(crate) fn auto_eq(&mut self, limits: Options) {
+        let Some(editor) = &self.editor else {
+            return;
+        };
+        let target = editor.target.as_ref().and_then(Item::average);
+        let Some((from, to)) = editor.parent.average().zip(target) else {
+            return;
+        };
+        self.cancel_auto_eq();
+        let request = self.number();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.search = Some((request, Arc::clone(&cancel)));
+        let limits = limits.clamped();
+        self.job(
+            move || autoeq::search(&from, &to, &limits, &|| cancel.load(Ordering::Relaxed)),
+            move |session, result| {
+                if session.search.as_ref().is_none_or(|(r, _)| *r != request) {
+                    return;
+                }
+                session.search = None;
+                match (result, &mut session.editor) {
+                    (Ok(bands), _) if bands.is_empty() => {
+                        session.say(Tone::Info, text::AUTOEQ_NOTHING);
+                    }
+                    (Ok(bands), Some(editor)) => editor.replace_bands(&bands),
+                    _ => {}
+                }
+            },
+        );
+    }
+
+    pub(crate) fn cancel_auto_eq(&mut self) {
+        if let Some((_, cancel)) = self.search.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn import_eq(&mut self, file: &str) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let path = local_path(file);
+        let text = match read_text(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                let args = [&*path.display().to_string(), &error.to_string()];
+                return self.say(Tone::Error, Text::with(text::FILE_ERROR, &args));
+            }
+        };
+        let found = apo::import(&text);
+        let count = found.bands.len();
+        if count == 0 {
+            return self.say(Tone::Error, text::IMPORT_NOTHING);
+        }
+        editor.replace_bands(&found.bands);
+        let detail = if count > MAX_BANDS {
+            let args = [&*count.to_string(), &MAX_BANDS.to_string()];
+            Some(Text::with(text::IMPORT_TOO_MANY, &args))
+        } else if found.skipped > 0 {
+            let skipped = found.skipped.to_string();
+            Some(Text::with(text::IMPORT_SKIPPED, &[&skipped]))
+        } else {
+            None
+        };
+        let tone = if detail.is_some() {
+            Tone::Info
+        } else {
+            Tone::Good
+        };
+        let used = count.min(MAX_BANDS).to_string();
+        self.say_with(tone, Text::with(text::IMPORTED, &[&used]), detail, None);
+    }
+
+    /// Writes an EQ for other programs: the open one, or one of the library.
+    pub(crate) fn export_eq(&mut self, file: &str, format: Format, saved: Option<&str>) {
+        let rate = self.sample_rate();
+        let settings = match (saved, &self.editor) {
+            (Some(path), _) => match Library::load(Path::new(path)) {
+                Ok(entry) => saved_settings(&entry.eq, rate),
+                Err(error) => return self.say(Tone::Error, Text::from(&error)),
+            },
+            (None, Some(editor)) => editor.settings(rate),
+            (None, None) => return,
+        };
+        let text = match format {
+            Format::Apo => apo::export(settings.preamp, &settings.bands),
+            Format::Graphic => apo::export_graphic_eq(&settings.bands, rate),
+        };
+        let path = local_path(file);
+        let name = path.display().to_string();
+        match std::fs::write(&path, text) {
+            Ok(()) => self.say(Tone::Good, Text::with(text::EXPORTED, &[&name])),
+            Err(error) => {
+                let text = Text::with(text::FILE_ERROR, &[&name, &error.to_string()]);
+                self.say(Tone::Error, text);
+            }
+        }
+    }
+
     /// The equalized curve, if there is an EQ to show.
     fn eq_curve(&self) -> Option<Curve> {
-        let look = self.look();
-        let middle = match look.normalization {
-            Normalization::Db(phon) => phon,
-            Normalization::Hz(_) => 60.0,
-        };
         let editor = self.editor.as_ref()?;
-        Some(editor.curve(&look, self.sample_rate(), middle))
+        Some(editor.curve(&editor.content.bands, &self.look(), self.sample_rate()))
     }
 
     /// Whether the graph on *Browse* shows the headphone that is being equalized.
@@ -233,9 +435,15 @@ impl Session {
         editor.is_some_and(|editor| self.graph.phones().any(|item| editor.has_parent(item)))
     }
 
+    pub(crate) fn baseline_key(&self) -> Option<Key> {
+        // Nobody could edit the equalized curve as a straight line.
+        let hidden = self.page == Page::Equalizer && self.graph.baseline == Some(EQ_KEY);
+        self.graph.baseline.filter(|_| !hidden)
+    }
+
     /// The curve that is drawn as a straight line.
     pub(crate) fn baseline(&self) -> Option<Curve> {
-        match self.graph.baseline? {
+        match self.baseline_key()? {
             EQ_KEY => self.eq_curve(),
             key => self.graph.get(key)?.average(),
         }

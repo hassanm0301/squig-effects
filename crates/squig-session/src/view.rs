@@ -28,6 +28,8 @@ pub enum Section {
     Targets,
     Graph,
     Equalizer,
+    /// All saved EQs.
+    Library,
     Apply,
     Preferences,
 }
@@ -89,6 +91,9 @@ impl Session {
         views.set(Section::Targets, &self.targets_view());
         views.set(Section::Graph, &self.graph_view());
         views.set(Section::Equalizer, &self.equalizer_view());
+        if std::mem::take(&mut self.shelf.changed) || !views.known.contains_key(&Section::Library) {
+            views.set(Section::Library, &self.library_view());
+        }
         views.set(Section::Apply, &json!(self.apply));
         views.set(Section::Preferences, &self.preferences_view());
         self.views = views;
@@ -103,6 +108,7 @@ impl Session {
             "effects": self.effects.condition,
             "busy": self.effects.busy,
             "previewing": self.effects.previewing,
+            "interrupted": self.interrupted,
         })
     }
 
@@ -327,7 +333,7 @@ impl Session {
             Normalization::Hz(freq) => ("hz", freq),
         };
         let is_equalizer = self.page == crate::Page::Equalizer;
-        let baseline = self.graph.baseline.and_then(|key| match key {
+        let baseline = self.baseline_key().and_then(|key| match key {
             EQ_KEY => self.editor.as_ref().map(|e| e.name.clone()),
             key => self.graph.get(key).map(|item| item.name.clone()),
         });
@@ -348,7 +354,7 @@ impl Session {
             "smoothing": look.smoothing,
             "sampleRate": self.settings.graph.sample_rate,
             "baseline": baseline,
-            "baselineKey": self.graph.baseline,
+            "baselineKey": self.baseline_key(),
         })
     }
 
@@ -389,6 +395,11 @@ impl Session {
             "repo": editor.parent.repo.repo.name,
             "name": editor.name,
             "dirty": editor.is_dirty(),
+            "path": editor.path,
+            "exportName": crate::shelf::export_name(&editor.source, editor.name.trim()),
+            "searching": self.search.is_some(),
+            "canSearch": editor.parent.average().is_some()
+                && editor.target.as_ref().is_some_and(|t| t.average().is_some()),
             "bands": editor.content.bands,
             "selected": editor.selected,
             "preamp": {
