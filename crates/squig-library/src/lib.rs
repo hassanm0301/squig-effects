@@ -3,4 +3,11 @@
 
 pub mod files;
 pub mod folders;
+mod library;
 pub mod names;
+mod settings;
+
+pub use library::{
+    Entry, Library, LibraryError, Model, ModelFolder, Preamp, RepoFolder, SavedEq, Source,
+};
+pub use settings::{CustomRepo, GraphSettings, NormalizationChoice, Settings, WindowSettings};
