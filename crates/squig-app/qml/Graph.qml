@@ -38,6 +38,28 @@ Rectangle {
             });
     }
 
+    /// The names on the curves. Rust needs their sizes to find a place for them.
+    readonly property string titles: App.graph.labels ? JSON.stringify([...new Set(App.graph.lines.map(line => line.title))]) : ""
+    readonly property real labelLimit: Math.round(plot.width * 0.4)
+
+    function sendLabelSizes() {
+        if (titles === "")
+            return;
+        const sizes = {};
+        for (const title of JSON.parse(titles)) {
+            const width = Math.ceil(names.advanceWidth(title)) + Kirigami.Units.smallSpacing * 2;
+            sizes[title] = [Math.min(width, labelLimit), Math.ceil(names.height)];
+        }
+        App.send("labelSizes", { "sizes": sizes });
+    }
+
+    onTitlesChanged: Qt.callLater(sendLabelSizes)
+    onLabelLimitChanged: Qt.callLater(sendLabelSizes)
+
+    FontMetrics {
+        id: names
+        font: Kirigami.Theme.smallFont
+    }
     TextMetrics {
         id: widest
         font: Kirigami.Theme.smallFont
@@ -143,7 +165,8 @@ Rectangle {
                         required property int index
                         readonly property var line: App.graph.lines[index] ?? { "key": -2, "color": "black", "stroke": "solid", "weight": "normal", "revision": 0 }
                         readonly property int revision: line.revision
-                        readonly property bool dashed: line.stroke !== "solid"
+                        readonly property bool dashed: line.stroke === "dashed"
+                        readonly property bool dotted: line.stroke === "dotted"
                         readonly property bool dim: line.weight === "dim"
                         readonly property bool chosen: graph.strong === line.key
 
@@ -155,8 +178,8 @@ Rectangle {
                         ShapePath {
                             strokeColor: shape.line.color
                             strokeWidth: shape.line.weight === "strong" || shape.chosen ? 3 : shape.dashed || shape.dim ? 1.6 : 2.2
-                            strokeStyle: shape.dashed ? ShapePath.DashLine : ShapePath.SolidLine
-                            dashPattern: [4, 2]
+                            strokeStyle: shape.dashed || shape.dotted ? ShapePath.DashLine : ShapePath.SolidLine
+                            dashPattern: shape.dotted ? [1, 2] : [4, 2]
                             capStyle: ShapePath.FlatCap
                             joinStyle: ShapePath.RoundJoin
                             fillColor: "transparent"
@@ -165,6 +188,34 @@ Rectangle {
                                 path: shape.revision >= 0 ? Backend.line(shape.index) : []
                             }
                         }
+                    }
+                }
+            }
+
+            Repeater {
+                model: App.graph.tags.length
+
+                Controls.Label {
+                    id: tag
+
+                    required property int index
+                    readonly property var entry: App.graph.tags[index] ?? { "name": "", "color": "black", "x": 0, "y": 0 }
+
+                    x: entry.x
+                    y: entry.y
+                    width: Math.min(implicitWidth, graph.labelLimit)
+                    leftPadding: Kirigami.Units.smallSpacing
+                    rightPadding: Kirigami.Units.smallSpacing
+                    text: entry.name
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font: Kirigami.Theme.smallFont
+                    color: entry.color
+
+                    background: Rectangle {
+                        radius: Kirigami.Units.cornerRadius
+                        color: Kirigami.Theme.backgroundColor
+                        opacity: 0.7
                     }
                 }
             }

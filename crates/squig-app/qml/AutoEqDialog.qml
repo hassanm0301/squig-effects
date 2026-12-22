@@ -100,13 +100,9 @@ Kirigami.Dialog {
             Controls.Label {
                 text: qsTr("Target")
             }
-            Controls.ComboBox {
+            TargetBox {
                 Layout.fillWidth: true
                 enabled: !dialog.searching
-                model: [qsTr("None"), ...(dialog.eq.targets ?? [])]
-                currentIndex: (dialog.eq.targets ?? []).indexOf(dialog.eq.target ?? "") + 1
-                Accessible.name: qsTr("Target")
-                onActivated: index => App.send("equalizerTarget", { "name": index === 0 ? "" : dialog.eq.targets[index - 1] })
             }
             Controls.Label {
                 text: qsTr("Bands")

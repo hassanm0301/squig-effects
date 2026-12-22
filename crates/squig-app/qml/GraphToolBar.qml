@@ -41,8 +41,8 @@ RowLayout {
         visible: bar.graph.baseline !== null
         Layout.maximumWidth: Kirigami.Units.gridUnit * 12
         icon.name: "edit-clear-symbolic"
-        text: qsTr("Baseline: %1").arg(bar.graph.baseline ?? "")
-        onClicked: App.send("baseline", { "key": bar.graph.baselineKey })
+        text: qsTr("Baseline: %1").arg(App.label(bar.graph.baseline ?? ""))
+        onClicked: App.send("baseline")
 
         Controls.ToolTip.visible: hovered
         Controls.ToolTip.text: qsTr("Stop using this curve as a baseline")
@@ -56,7 +56,7 @@ RowLayout {
         checkable: true
         checked: popup.visible
         onClicked: popup.visible ? popup.close() : popup.open()
-        Accessible.description: qsTr("Scale, normalisation and smoothing")
+        Accessible.description: qsTr("Scale, normalisation, smoothing, names and preference bounds")
 
         Controls.Popup {
             id: popup
@@ -101,6 +101,27 @@ RowLayout {
                     step: 0.5
                     decimals: 1
                     onEdited: number => App.send("smoothing", { "level": number })
+                }
+                Controls.CheckBox {
+                    text: qsTr("Names on the curves")
+                    checked: bar.graph.labels
+                    onToggled: {
+                        App.send("labels", { "on": checked });
+                        checked = Qt.binding(() => bar.graph.labels);
+                    }
+                }
+                Controls.CheckBox {
+                    visible: bar.graph.hasBounds
+                    text: qsTr("Preference bounds")
+                    checked: bar.graph.bounds
+                    onToggled: {
+                        App.send("bounds", { "on": checked });
+                        checked = Qt.binding(() => bar.graph.bounds);
+                    }
+
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    Controls.ToolTip.text: qsTr("The range of sound that most people like")
                 }
             }
         }

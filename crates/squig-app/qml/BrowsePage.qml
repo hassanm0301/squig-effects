@@ -98,6 +98,7 @@ Controls.ScrollView {
                                 required property int index
                                 readonly property var target: group.entry.targets[index] ?? { "name": "", "shown": false }
 
+                                icon.name: checked ? "checkmark" : ""
                                 text: App.label(target.name)
                                 Accessible.name: target.name
                                 checkable: true
@@ -108,6 +109,12 @@ Controls.ScrollView {
                         }
                     }
                 }
+            }
+            Adjustments {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                visible: active || App.targets.adjustable.length > 0
             }
             Controls.Label {
                 Layout.fillWidth: true

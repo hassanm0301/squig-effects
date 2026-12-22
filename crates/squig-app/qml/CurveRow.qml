@@ -176,6 +176,23 @@ Controls.Control {
                 Accessible.name: qsTr("Sample")
                 onActivated: index => control.change("sample", { "sample": index === 0 ? "average" : index === 1 ? "all" : index - 2 })
             }
+            Controls.ComboBox {
+                readonly property var names: control.row.compensations ?? []
+
+                visible: names.length > 0
+                width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 14)
+                model: [qsTr("No compensation"), ...names]
+                currentIndex: names.indexOf(control.row.compensation ?? "") + 1
+                Accessible.name: qsTr("Compensation")
+                onActivated: index => {
+                    control.change("compensate", { "target": index === 0 ? "" : names[index - 1] });
+                    currentIndex = Qt.binding(() => names.indexOf(control.row.compensation ?? "") + 1);
+                }
+
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                Controls.ToolTip.text: qsTr("Subtract a target from the measurement")
+            }
             NumberBox {
                 number: control.row.offset ?? 0
                 low: -100

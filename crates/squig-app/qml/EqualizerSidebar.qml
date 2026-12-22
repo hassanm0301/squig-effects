@@ -70,11 +70,10 @@ ColumnLayout {
     Caption {
         text: qsTr("Target")
     }
-    Choice {
-        model: [qsTr("None"), ...(sidebar.eq.targets ?? [])]
-        currentIndex: (sidebar.eq.targets ?? []).indexOf(sidebar.eq.target ?? "") + 1
-        Accessible.name: qsTr("Target")
-        onActivated: index => App.send("equalizerTarget", { "name": index === 0 ? "" : sidebar.eq.targets[index - 1] })
+    TargetBox {
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.smallSpacing
+        Layout.rightMargin: Kirigami.Units.smallSpacing
     }
 
     RowLayout {
