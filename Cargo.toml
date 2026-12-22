@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/hassanm0301/squig-effects"
+publish = false
+
+[workspace.dependencies]
+squig-core = { path = "crates/squig-core" }
+squig-repo = { path = "crates/squig-repo" }
+squig-easyfx = { path = "crates/squig-easyfx" }
+squig-library = { path = "crates/squig-library" }
+squig-audio = { path = "crates/squig-audio" }
+squig-session = { path = "crates/squig-session" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+sha2 = "0.11"
+proptest = "1"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# The filter search is far too slow without optimisation, even for tests.
+[profile.dev.package.squig-core]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
