@@ -13,7 +13,9 @@ use oxc_parser::Parser;
 use oxc_span::SourceType;
 use serde_json::{Map, Value};
 use squig_core::Normalization;
-use squig_core::customize::{self, BASS, Control, Customizer, EAR, Preset, Shape, TILT, TREBLE, Values};
+use squig_core::customize::{
+    self, BASS, Control, Customizer, EAR, Preset, Shape, TILT, TREBLE, Values,
+};
 use squig_core::plot::Scale;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

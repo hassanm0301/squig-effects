@@ -138,8 +138,8 @@ Driver {
             }
         },
         { "name": "press Save in the question", "ready": () => App.status.unsaved && control("Discard", window.everything)?.enabled, "run": () => press("Save", window.everything) },
-        { "name": "go to the library", "ready": () => !App.status.unsaved, "run": () => keyClick("3", Qt.ControlModifier) },
-        { "name": "rename an EQ", "ready": () => App.library.eqs.length === 2, "run": () => press("Rename") },
+        { "name": "go to the library", "ready": () => !App.status.unsaved && !control("Discard", window.everything), "run": () => keyClick("3", Qt.ControlModifier) },
+        { "name": "rename an EQ", "ready": () => App.library.eqs.length === 2 && control("Rename"), "run": () => press("Rename") },
         {
             "name": "type the new name",
             "ready": () => control("Name of the EQ", window.everything)?.activeFocus,
@@ -148,10 +148,10 @@ Driver {
                 keyClick(Qt.Key_Return);
             }
         },
-        { "name": "duplicate it", "ready": () => App.library.eqs.some(eq => eq.name === "Loud"), "run": () => press("Duplicate") },
+        { "name": "duplicate it", "ready": () => App.library.eqs.some(eq => eq.name === "Loud") && !control("Name of the EQ", window.everything), "run": () => press("Duplicate") },
         { "name": "delete one", "ready": () => App.library.eqs.length === 3, "run": () => press("Delete") },
         { "name": "confirm", "ready": () => control("Delete", window.everything)?.enabled, "run": () => press("Delete", window.everything) },
-        { "name": "open one", "ready": () => App.library.eqs.length === 2, "run": () => press("Open in the Equalizer") },
+        { "name": "open one", "ready": () => App.library.eqs.length === 2 && !control("Cancel", window.everything), "run": () => press("Open in the Equalizer") },
         { "name": "see it in the equalizer", "ready": () => App.status.page === "equalizer" && App.equalizer.path !== null, "run": () => expect(!App.equalizer.dirty, "it has changes") }
     ]
 }

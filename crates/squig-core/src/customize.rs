@@ -70,7 +70,11 @@ pub fn classic_controls() -> Vec<Control> {
         control(TILT, "Tilt", Shape::Tilt),
         control(BASS, "Bass", filter(FilterKind::LowShelf, 164.0, 0.4)),
         control(EAR, "Ear", filter(FilterKind::Peak, 3000.0, 2.0)),
-        control(TREBLE, "Treble", filter(FilterKind::HighShelf, 4304.0, 0.41)),
+        control(
+            TREBLE,
+            "Treble",
+            filter(FilterKind::HighShelf, 4304.0, 0.41),
+        ),
     ]
 }
 
@@ -96,7 +100,11 @@ pub fn modern_controls() -> Vec<Control> {
     vec![
         control(TILT, "Tilt", Shape::Tilt),
         control(BASS, "Bass", filter(FilterKind::LowShelf, 105.0, 0.707)),
-        control(TREBLE, "Treble", filter(FilterKind::HighShelf, 2500.0, 0.42)),
+        control(
+            TREBLE,
+            "Treble",
+            filter(FilterKind::HighShelf, 2500.0, 0.42),
+        ),
         control(EAR, "Ear", filter(FilterKind::Peak, 2750.0, 1.0)),
     ]
 }
