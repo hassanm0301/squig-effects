@@ -18,6 +18,10 @@ Driver {
         return App.graph.lines.find(line => line.name === name);
     }
 
+    function graph(): var {
+        return find(item => item.readout !== undefined && item.strong !== undefined);
+    }
+
     /// Goes to another entry of a closed list with the arrow keys.
     function choose(text: string, steps: int, from: var) {
         const box = control(text, from);
@@ -61,6 +65,25 @@ Driver {
                 press("Aurora Two Pro");
                 expect(!row("Average") && !row("Aurora One (Leather Pads)"), "the other curves are still there");
                 expect(line("Aurora Two Pro (L)") && line("Aurora Two Pro (R)"), "a single model does not show both sides");
+            }
+        },
+        {
+            "name": "point at a row",
+            "ready": () => control("Hide"),
+            "run": () => {
+                const name = control("Change the colour of Aurora Two Pro");
+                mouseMove(name, 5, 5);
+                expect(graph().strong === row("Aurora Two Pro").key, "its curve does not stand out");
+            }
+        },
+        {
+            "name": "point at the graph",
+            "run": () => {
+                const [left, top, width, height] = App.graph.area;
+                mouseMove(graph(), left + width / 2, top + height / 2);
+                expect(graph().readout.levels.length === App.graph.lines.length, "the levels are not shown");
+                mouseMove(window.header, 5, 5);
+                expect(graph().readout === null, "the levels are still shown");
             }
         },
         {

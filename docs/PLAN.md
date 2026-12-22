@@ -416,7 +416,9 @@ Reusing parts of it is allowed by its licence, with notices kept.
   grouped by brand. Click shows a model and replaces the current one. The `+` button or Ctrl-click adds it.
   Search is fuzzy over brand and name.
 - **Content**, two cards. *On the graph*: one row per curve with colour, name, variant picker, L / R / Average, sample
-  picker where present, offset, baseline, compensation, hide, remove, imbalance warning, review score, price and links.
+  picker where present, offset, baseline, compensation, hide, remove, imbalance warning, review score, price and links,
+  and *Save as a text file* if the site allows downloads (`allowSquigDownload`, `DOWNLOAD.ENABLED`) or the file is the
+  user's own. With two or more headphones, *Average* adds the average of all that can be seen.
   *Targets*: the repo's groups as toggle buttons, then the adjustments of a target that allows them: tilt, bass, ear and
   treble boxes (or the site's own filters), presets and *Reset*.
 - **Bottom actions**: *Add measurement file*, *Equalize* (opens *Equalizer* for the selected model).
@@ -618,9 +620,10 @@ contacts squig.link. Sandbox tests are marked `#[ignore]` and run locally with `
 
 Several curves and targets, L/R/average, numbered samples, variants, colours, highlight, hide, offsets, baseline, smoothing,
 dB and Hz normalisation, five Y scales, hover readout, labels, zoom, imbalance warning, custom tilt, preference bounds,
-compensation, uploaded measurements, uploaded targets, share links in and out, PNG and SVG, review score, price and links,
-20 bands, three filter types, band enable, sort, preamp, AutoEQ with limits, APO import and export, GraphicEQ export, tone
-with sweep, pink noise, own audio file, volume, channel balance.
+compensation, uploaded measurements, uploaded targets, average of all headphones, saving a curve as text where the site
+allows it, share links in and out, PNG and SVG, review score, price and links, 20 bands, three filter types, band enable,
+sort, preamp, AutoEQ with limits, APO import and export, GraphicEQ export, tone with sweep, pink noise, own audio file,
+volume, channel balance.
 
 Left out on purpose: site headers, adverts, tutorials, analytics, translated site text, the site's demo song.
 

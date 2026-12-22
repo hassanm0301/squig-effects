@@ -1451,3 +1451,25 @@ fn saves_curves_only_where_the_site_allows_it() {
     let row = bench.rows().iter().find(|r| r["name"] == "Mine").unwrap();
     assert_eq!(row["saveAs"], "Mine L");
 }
+
+#[test]
+fn shows_what_the_site_says_about_a_model() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let row = &bench.rows()[0];
+    assert_eq!(row["score"], "4");
+    assert_eq!(row["price"], "$249");
+    assert_eq!(row["review"], "https://example.org/aurora-one");
+    assert_eq!(row["shop"], "https://example.org/shop");
+    assert_eq!(row["imbalance"], false);
+    let folder = bench.dir.path().to_owned();
+    write_measurement(&folder.join("Broken L.txt"), 9.0);
+    write_measurement(&folder.join("Broken R.txt"), -9.0);
+    let key = row["key"].clone();
+    bench.send(json!({"action": "addFiles", "files": [folder.join("Broken L.txt")]}));
+    bench.send(json!({"action": "remove", "key": key}));
+    let row = &bench.rows()[0];
+    assert_eq!(row["name"], "Broken");
+    assert_eq!(row["imbalance"], true);
+    assert_eq!(row["score"], Value::Null);
+}
