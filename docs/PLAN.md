@@ -281,11 +281,11 @@ Folder permissions 0700. Backups are never removed automatically.
    `Squig - Restored setup`, holding the chain, the blocklist and, for each plugin, empty objects. Equalizers need
    `left` and `right` with `band0`–`band31`. Plugins with bands need `band0`–`band31` too. The mid/side equalizer needs its
    real bands, so with one in the chain the own skeleton is always used.
-4. Read all properties and send `set_property` for those that differ, up to 60 lines per write. Send `numBands` before
-   the bands.
+4. Read all properties and send `set_property` for those that differ, up to 60 lines per write. Do this twice: a change of
+   `numBands` makes EasyEffects switch off the bands above it, also when they already had the right values.
 5. Put back the global bypass.
-6. Read back and compare. Ignore bands at or above `numBands`, which EasyEffects switches off itself. Report other
-   differences.
+6. Read back, compare and report differences. Bands at or above `numBands` count too, because the user sees them again after
+   raising the number.
 
 Empty string values cannot be sent. Skeleton defaults cover them.
 

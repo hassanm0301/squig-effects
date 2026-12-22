@@ -286,20 +286,21 @@ impl EasyEffects {
             connection.load_preset(RESTORED)?;
         }
 
-        let current = State {
-            values: read_values(connection, &wanted.chain)?,
-            ..State::default()
-        };
-        let mut addresses = wanted.differences(&current);
-        // The bands of mid/side equalizers cannot be sent. They are in the preset.
-        addresses.retain(|a| !matches!(a.channel, Some(Channel::Mid | Channel::Side)));
-        // Changing the number of bands switches some of them off, so it comes first.
-        addresses.sort_by_key(|address| address.property != "numBands");
-        connection.set(
-            addresses
-                .iter()
-                .filter_map(|address| Some((address, wanted.value(address)?))),
-        )?;
+        // Changing the number of bands also switches off the bands above it. The second round corrects that.
+        for _ in 0..2 {
+            let current = State {
+                values: read_values(connection, &wanted.chain)?,
+                ..State::default()
+            };
+            let mut addresses = wanted.differences(&current);
+            // The bands of mid/side equalizers cannot be sent. They are in the preset.
+            addresses.retain(|a| !matches!(a.channel, Some(Channel::Mid | Channel::Side)));
+            connection.set(
+                addresses
+                    .iter()
+                    .filter_map(|address| Some((address, wanted.value(address)?))),
+            )?;
+        }
         if connection.bypassed()? != wanted.bypassed {
             connection.set_bypassed(wanted.bypassed)?;
         }

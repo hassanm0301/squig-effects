@@ -160,9 +160,9 @@ pub(crate) fn skeleton(state: &State) -> Value {
             effect.insert("right".into(), empty().into());
         } else if id.effect == MIDSIDE {
             let values = state.values.get(id);
-            let count = values.and_then(|v| v.band_count()).unwrap_or(MAX_BANDS);
             effect = Map::new();
-            effect.insert("num-bands".into(), json!(count));
+            // EasyEffects only reads the bands in use, so all are, until the right number is set.
+            effect.insert("num-bands".into(), json!(MAX_BANDS));
             for channel in [Channel::Mid, Channel::Side] {
                 let saved = values.and_then(|v| v.channels.get(&channel));
                 let mut bands = empty();

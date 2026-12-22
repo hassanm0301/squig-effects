@@ -53,15 +53,11 @@ impl PluginValues {
     }
 }
 
-/// Whether a setting belongs to a band that is not in use. EasyEffects changes those by itself.
-pub(crate) fn is_unused(property: &str, band_count: Option<usize>) -> bool {
-    let number = property.strip_prefix("band").map(|rest| {
-        let end = rest
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(rest.len());
-        rest[..end].parse::<usize>()
-    });
-    matches!((number, band_count), (Some(Ok(number)), Some(count)) if number >= count)
+/// The number in a name such as `band12Type`.
+fn band_number(property: &str) -> Option<usize> {
+    let rest = property.strip_prefix("band")?;
+    let end = rest.find(|c: char| !c.is_ascii_digit())?;
+    rest[..end].parse().ok()
 }
 
 impl State {
@@ -96,7 +92,6 @@ impl State {
     pub fn differences(&self, other: &Self) -> Vec<Address> {
         let mut differences = Vec::new();
         for (id, values) in &self.values {
-            let count = values.band_count();
             let others = other.values.get(id);
             let parts = std::iter::once((None, &values.settings))
                 .chain(values.channels.iter().map(|(c, s)| (Some(*c), s)));
@@ -106,9 +101,7 @@ impl State {
                     Some(channel) => o.channels.get(&channel),
                 });
                 for (property, value) in settings {
-                    if theirs.and_then(|t| t.get(property)) != Some(value)
-                        && !is_unused(property, count)
-                    {
+                    if theirs.and_then(|t| t.get(property)) != Some(value) {
                         differences.push(Address {
                             plugin: id.clone(),
                             channel,
@@ -261,7 +254,11 @@ fn read_midside_bands(
                 id.instance,
                 channel.name()
             ));
-            bands.retain(|property, _| property.starts_with("band") && !is_unused(property, count));
+            bands.retain(|property, _| {
+                let is_unused = count.is_some_and(|count| band_number(property) >= Some(count));
+                // EasyEffects switches those off by itself.
+                property.starts_with("band") && !(is_unused && property.ends_with("Type"))
+            });
             plugin.channels.insert(channel, bands);
         }
     }
@@ -273,12 +270,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn knows_unused_bands() {
-        assert!(is_unused("band3Gain", Some(3)));
-        assert!(!is_unused("band2Gain", Some(3)));
-        assert!(!is_unused("band31Gain", None));
-        assert!(!is_unused("bandwidth", Some(3)));
-        assert!(!is_unused("inputGain", Some(1)));
+    fn finds_band_numbers() {
+        assert_eq!(band_number("band0Gain"), Some(0));
+        assert_eq!(band_number("band31Type"), Some(31));
+        assert_eq!(band_number("bandwidth"), None);
+        assert_eq!(band_number("inputGain"), None);
     }
 
     #[test]
@@ -303,10 +299,12 @@ mod tests {
             .into(),
             ..State::default()
         };
-        assert!(state("1", "0").differences(&state("1", "5")).is_empty());
+        assert!(state("1", "0").differences(&state("1", "0")).is_empty());
+        // Bands that are switched off count too. They appear again when the number of bands is raised.
+        assert_eq!(state("1", "0").differences(&state("1", "5")).len(), 1);
         let different = state("1", "0").differences(&state("2", "0"));
         assert_eq!(different, [Address::on(&id, Channel::Left, "band0Gain")]);
         assert_eq!(state("1", "0").value(&different[0]), Some("1"));
-        assert_eq!(state("1", "0").differences(&State::default()).len(), 2);
+        assert_eq!(state("1", "0").differences(&State::default()).len(), 3);
     }
 }
