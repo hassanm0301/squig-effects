@@ -219,7 +219,13 @@ impl Session {
         }
         let editor = self.editor.iter().map(|editor| &editor.parent);
         let on_page = |key: Key| self.graph.lines.iter().any(|line| line.key == key);
-        for item in self.graph.items.iter().chain(editor) {
+        for item in self
+            .graph
+            .items
+            .iter()
+            .chain(editor)
+            .filter(|i| !i.is_own())
+        {
             let repo = &item.repo.repo;
             let address = repo.url.as_str().trim_start_matches("https://");
             let credit = match repo.url.scheme() {

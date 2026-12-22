@@ -128,7 +128,8 @@ ColumnLayout {
                     visible: row.isBrand
                     level: 5
                     type: Kirigami.Heading.Primary
-                    text: row.entry.brand ?? ""
+                    // Files of the user have no brand.
+                    text: row.entry.brand || qsTr("My Files")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignBottom

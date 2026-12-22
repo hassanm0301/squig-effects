@@ -33,6 +33,10 @@ Kirigami.AbstractApplicationHeader {
         id: files
     }
 
+    OwnFiles {
+        id: ownFiles
+    }
+
     contentItem: RowLayout {
         spacing: Kirigami.Units.smallSpacing
 
@@ -54,7 +58,24 @@ Kirigami.AbstractApplicationHeader {
             Layout.horizontalStretchFactor: 3
             Layout.preferredWidth: maximumContentWidth
             alignment: Qt.AlignRight
-            actions: footer.shown === 1 ? equalizerActions : []
+            actions: [browseActions, equalizerActions, []][footer.shown]
+
+            readonly property list<Kirigami.Action> browseActions: [
+                Kirigami.Action {
+                    icon.name: "document-open-symbolic"
+                    text: qsTr("Add Measurement File")
+                    enabled: App.repo.name !== null && !App.repo.loading
+
+                    Kirigami.Action {
+                        text: qsTr("Headphone or Earphone…")
+                        onTriggered: ownFiles.start(false)
+                    }
+                    Kirigami.Action {
+                        text: qsTr("Target…")
+                        onTriggered: ownFiles.start(true)
+                    }
+                }
+            ]
 
             readonly property list<Kirigami.Action> equalizerActions: [
                 Kirigami.Action {

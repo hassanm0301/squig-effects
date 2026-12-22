@@ -200,6 +200,12 @@ pub enum Action {
         on: bool,
     },
     /// Saves the graph as a picture, PNG or SVG.
+    /// Shows measurements from the user's own files.
+    AddFiles {
+        files: Vec<String>,
+        #[serde(default)]
+        target: bool,
+    },
     ExportImage {
         file: String,
         /// A remark to write below the graph.

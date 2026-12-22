@@ -213,6 +213,8 @@ impl Editor {
         if let Some(created) = &self.created {
             eq.created = created.created;
         }
+        let target_file = self.target.as_ref().and_then(|t| t.file.clone());
+        eq.target_file = target_file.unwrap_or_default();
         let adjustments = self.target.as_ref().and_then(|t| t.adjustments.clone());
         eq.target_adjustments = adjustments.unwrap_or_default();
         let compensation = self.parent.compensation.as_ref();

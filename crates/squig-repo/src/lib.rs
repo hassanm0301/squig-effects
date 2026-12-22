@@ -7,6 +7,7 @@
 pub mod config;
 pub mod error;
 pub mod http;
+pub mod own;
 pub mod phonebook;
 pub mod repo;
 pub mod share;

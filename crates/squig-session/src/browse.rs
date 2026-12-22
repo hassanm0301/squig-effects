@@ -47,6 +47,9 @@ pub(crate) struct Sites {
     /// What to open as soon as the list of repos is known.
     start_with: Option<ShareLink>,
 
+    /// The user's own headphone files, with the IDs of the repos that they were added to.
+    pub own: Vec<(String, Phone)>,
+
     pub search: String,
     /// Names of the open repo's models, in the order of its list.
     names: Vec<search::Entry>,
@@ -202,7 +205,7 @@ impl Session {
             return;
         };
         let repo = match result {
-            Ok(repo) => Arc::new(repo),
+            Ok(repo) => repo,
             Err(error) => {
                 opening.error = Some(Text::from(&error));
                 return;
@@ -213,14 +216,8 @@ impl Session {
         if repo.stale {
             self.say(Tone::Info, text::REPO_STALE);
         }
-        self.sites.names = repo
-            .book
-            .phones()
-            .map(|phone| search::Entry::new(&phone.full_name()))
-            .collect();
         self.sites.search.clear();
-        self.sites.models_changed = true;
-        self.sites.repo = Some(Arc::clone(&repo));
+        let repo = self.set_repo(self.with_own(repo));
         if self.settings.last_repo != repo.repo.url.as_str() {
             self.settings.last_repo = repo.repo.url.to_string();
             self.save_settings();
@@ -236,6 +233,18 @@ impl Session {
             }
             None => {}
         }
+    }
+
+    /// Makes a repo the open one.
+    pub(crate) fn set_repo(&mut self, repo: OpenRepo) -> Arc<OpenRepo> {
+        let phones = repo.book.phones();
+        self.sites.names = phones
+            .map(|phone| search::Entry::new(&phone.full_name()))
+            .collect();
+        self.sites.models_changed = true;
+        let repo = Arc::new(repo);
+        self.sites.repo = Some(Arc::clone(&repo));
+        repo
     }
 
     pub(crate) fn reload(&mut self) {
@@ -324,7 +333,7 @@ impl Session {
     pub(crate) fn share_link(&self) -> Option<String> {
         let repo = self.sites.repo.as_ref()?;
         let items = self.graph.items.iter();
-        let items = items.filter(|item| item.repo.repo.id == repo.repo.id);
+        let items = items.filter(|item| item.repo.repo.id == repo.repo.id && !item.is_own());
         let names: Vec<String> = items
             .clone()
             .map(|item| match item.variant() {

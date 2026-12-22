@@ -20,6 +20,10 @@ pub enum RepoError {
     BadPhoneBook(String),
     #[error("The list of repos could not be read: {0}")]
     BadSiteList(String),
+    #[error("{name}: {reason}")]
+    File { name: String, reason: String },
+    #[error("Not a measurement: {0}")]
+    NotAMeasurement(String),
     #[error(transparent)]
     Measurement(#[from] MeasurementError),
 }

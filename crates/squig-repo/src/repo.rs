@@ -100,6 +100,7 @@ impl OpenRepo {
             Samples::Count(count) => numbered(*count),
             Samples::Default if self.config.samples > 1 => numbered(self.config.samples),
             Samples::Default => plain.clone(),
+            Samples::Own => return crate::own::load_phone(&variant.file),
         };
         match self.load_sides(http, &self.config.phone_folder, &samples) {
             Err(RepoError::NotFound(_)) if samples != plain => {

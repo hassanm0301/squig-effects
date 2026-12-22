@@ -13,6 +13,7 @@ mod equalize;
 mod graph;
 mod image;
 mod output;
+mod own;
 mod preview;
 pub mod sample;
 mod search;

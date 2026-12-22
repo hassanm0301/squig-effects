@@ -25,9 +25,18 @@ impl Text {
     pub fn with(text: &'static str, args: &[&str]) -> Self {
         Self {
             text,
-            args: args.iter().map(|&a| a.to_owned()).collect(),
+            args: args.iter().map(|&a| without_number(a).to_owned()).collect(),
         }
     }
+}
+
+/// Rust ends the system's reasons with something like "(os error 2)".
+fn without_number(reason: &str) -> &str {
+    let (text, end) = reason.rsplit_once(" (os error ").unwrap_or((reason, ""));
+    let is_number = end
+        .strip_suffix(')')
+        .is_some_and(|n| n.parse::<i32>().is_ok());
+    if is_number { text } else { reason }
 }
 
 impl From<&'static str> for Text {
@@ -50,6 +59,8 @@ texts! {
     REPO_SERVER = "The repo's server reports an error (%1). Try again later.";
     REPO_OFFLINE = "The repo cannot be reached. Check your internet connection.";
     REPO_TOO_LARGE = "%1 is too large to be a measurement.";
+    OWN_UNREADABLE = "%1 is not a measurement. It needs at least 32 lines with a frequency and a level.";
+    TARGET_EXISTS = "This repo already has a target named %1. Rename your file and add it again.";
     BAD_ADDRESS = "%1 is not the address of a website.";
     BAD_PHONE_BOOK = "The repo's list of models cannot be read.";
     BAD_SITE_LIST = "The list of repos cannot be read.";
@@ -124,6 +135,8 @@ impl From<&RepoError> for Text {
             RepoError::BadAddress(text) => Self::with(BAD_ADDRESS, &[text]),
             RepoError::BadPhoneBook(_) => BAD_PHONE_BOOK.into(),
             RepoError::BadSiteList(_) => BAD_SITE_LIST.into(),
+            RepoError::File { name, reason } => Self::with(FILE_ERROR, &[name, reason]),
+            RepoError::NotAMeasurement(name) => Self::with(OWN_UNREADABLE, &[name]),
             RepoError::Measurement(_) => BAD_MEASUREMENT.into(),
         }
     }
@@ -176,5 +189,18 @@ impl From<&LibraryError> for Text {
                 Self::with(LIBRARY_BAD_COPY, &[&path.display().to_string()])
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shows_only_the_words_of_an_error() {
+        let error = std::fs::read("/no/such/file").unwrap_err();
+        let text = Text::with(FILE_ERROR, &["/no/such/file", &error.to_string()]);
+        assert_eq!(text.args[1], "No such file or directory");
+        assert_eq!(without_number("a (os error b)"), "a (os error b)");
     }
 }

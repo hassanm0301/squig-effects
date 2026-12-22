@@ -46,11 +46,13 @@ pub enum Samples {
     Count(u32),
     /// Files with names of their own.
     Files(Vec<String>),
+    /// The file is not in the repo but on this computer. No repo can ask for this.
+    Own,
 }
 
 impl Phone {
     pub fn full_name(&self) -> String {
-        format!("{} {}", self.brand, self.name)
+        format!("{} {}", self.brand, self.name).trim().to_owned()
     }
 }
 

@@ -32,6 +32,7 @@ fn main() {
                 "qml/Main.qml",
                 "qml/MessageList.qml",
                 "qml/NumberBox.qml",
+                "qml/OwnFiles.qml",
                 "qml/PreferencesView.qml",
                 "qml/RepoDialog.qml",
                 "qml/RowButton.qml",

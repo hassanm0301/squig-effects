@@ -489,6 +489,9 @@ impl Session {
                 targets.push(name);
             }
         }
+        let repo = &editor.parent.repo.repo.id;
+        let own = self.graph.items.iter().filter(|i| i.file.is_some());
+        targets.extend(own.filter(|i| i.repo.repo.id == *repo).map(|i| &*i.name));
         let target = editor.target.as_ref();
         if let Some(target) = target.filter(|t| !targets.contains(&t.name.as_str())) {
             targets.push(&target.name);

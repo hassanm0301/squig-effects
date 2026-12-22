@@ -334,6 +334,7 @@ impl Session {
         item.request = request;
         item.load = Load::Loading;
         let (repo, name, kind) = (Arc::clone(&item.repo), item.name.clone(), item.kind.clone());
+        let file = item.file.clone();
         let http = Arc::clone(&self.http);
         self.job(
             move || match &kind {
@@ -341,7 +342,10 @@ impl Session {
                     Some(variant) => repo.load_phone(&http, variant),
                     None => Err(RepoError::NotFound(name)),
                 },
-                Kind::Target => repo.load_target(&http, without_target(&name)),
+                Kind::Target => match file {
+                    Some(file) => squig_repo::own::load_target(&file),
+                    None => repo.load_target(&http, without_target(&name)),
+                },
                 Kind::Bounds => repo.load_bounds(&http, &name),
             },
             move |session, result: Result<_, RepoError>| {
@@ -453,6 +457,7 @@ impl Session {
                 self.settings.graph.labels = on;
                 self.save_settings();
             }
+            Action::AddFiles { files, target } => self.add_files(&files, target),
             Action::ExportImage { file, note } => self.export_image(&file, &note),
             Action::LabelSizes { sizes } => self.graph.label_sizes = sizes,
             Action::Scale { scale } => {
@@ -472,7 +477,7 @@ impl Session {
 
             Action::Equalize { key } => self.equalize(key),
             Action::EqualizerVariant { variant } => self.set_equalizer_variant(variant),
-            Action::EqualizerTarget { name } => self.set_equalizer_target(&name, None),
+            Action::EqualizerTarget { name } => self.set_equalizer_target(&name, None, None),
             Action::NewEq => self.new_eq(),
             Action::OpenEq { path } => self.open_eq(path),
             Action::SaveEq => {

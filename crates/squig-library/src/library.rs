@@ -61,6 +61,9 @@ pub struct SavedEq {
     /// Name of the target the EQ was made for. Empty if there was none.
     #[serde(default)]
     pub target: String,
+    /// Address of the target if it is a file on this computer.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target_file: String,
     /// How the target was adjusted.
     #[serde(default, skip_serializing_if = "Values::is_empty")]
     pub target_adjustments: Values,
@@ -108,6 +111,7 @@ impl SavedEq {
             modified: now,
             source,
             target: target.to_owned(),
+            target_file: String::new(),
             target_adjustments: Values::new(),
             compensation: String::new(),
             preamp,

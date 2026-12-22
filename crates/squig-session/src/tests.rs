@@ -1055,3 +1055,105 @@ fn saves_the_graph_as_a_picture() {
     bench.send(json!({"action": "messageButton", "id": message["id"]}));
     assert!(missing.exists());
 }
+
+/// Writes a measurement file with one bump.
+fn write_measurement(path: &std::path::Path, bump: f64) {
+    let row = |n: i32| {
+        let freq = 20.0 * 2_f64.powf(f64::from(n) / 12.0);
+        let level = 80.0 + bump * (-(freq / 3000.0).log2().powi(2)).exp();
+        format!("{freq:.2}\t{level:.2}\n")
+    };
+    std::fs::write(path, (0..=120).map(row).collect::<String>()).unwrap();
+}
+
+#[test]
+fn shows_measurements_from_files() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let folder = bench.dir.path().to_owned();
+    let file = |name: &str| folder.join(name);
+    write_measurement(&file("My Phone L.txt"), 9.0);
+    write_measurement(&file("My Phone R.txt"), 10.0);
+    write_measurement(&file("Mono.txt"), 3.0);
+    std::fs::write(file("Notes.txt"), "1 2\n3 4\n").unwrap();
+    let files = [file("My Phone R.txt"), file("Mono.txt"), file("Notes.txt")];
+    let files = files.map(|file| format!("file://{}", file.display()).replace(' ', "%20"));
+    let link = bench.view(Section::Curves)["link"].clone();
+    bench.send(json!({"action": "addFiles", "files": files}));
+    assert_eq!(bench.messages(), [crate::text::OWN_UNREADABLE]);
+    // They come on top of what is there.
+    assert_eq!(
+        bench.line_names(),
+        ["Studio", "Aurora One (Leather Pads)", "My Phone", "Mono"]
+    );
+    // Nobody else could open them.
+    assert_eq!(bench.view(Section::Curves)["link"], link);
+
+    // They are listed until the app is closed, also after the repo is opened again.
+    bench.send(json!({"action": "search", "text": "my phone"}));
+    let number = bench.phone("My Phone");
+    bench.send(json!({"action": "reload"}));
+    bench.send(json!({"action": "show", "phone": number}));
+    assert_eq!(
+        bench.line_names(),
+        ["Studio", "My Phone (L)", "My Phone (R)"]
+    );
+
+    // Adding a file again shows what has changed in it.
+    let level = |bench: &Bench| bench.session.readout(600.0, 200.0);
+    bench.send(json!({"action": "area", "left": 0, "top": 0, "width": 1000, "height": 400}));
+    let before = level(&bench);
+    write_measurement(&file("My Phone L.txt"), -9.0);
+    bench.send(json!({"action": "addFiles", "files": files[..1]}));
+    assert_ne!(level(&bench), before);
+    assert_eq!(bench.line_names().len(), 3);
+}
+
+#[test]
+fn equalizes_measurements_from_files() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let folder = bench.dir.path().to_owned();
+    let (phone, target) = (folder.join("Mono.txt"), folder.join("My Room Target.txt"));
+    write_measurement(&phone, 3.0);
+    write_measurement(&target, 8.0);
+    bench.send(json!({"action": "addFiles", "files": [target], "target": true}));
+    bench.send(json!({"action": "addFiles", "files": [phone]}));
+    assert_eq!(bench.line_names()[1], "My Room");
+    let key = bench.key("Mono");
+    bench.send(json!({"action": "equalize", "key": key}));
+    bench.send(json!({"action": "equalizerTarget", "name": "My Room"}));
+    assert_eq!(bench.line_names(), ["My Room", "Mono", "Mono (My EQ)"]);
+    let limits = squig_core::autoeq::Options::default();
+    bench.send(json!({"action": "autoEq", "limits": limits}));
+    bench.send(json!({"action": "saveEq"}));
+    assert_eq!(
+        bench.eq()["path"],
+        json!(bench.library().join("sample/Mono/My EQ.squigeq.json"))
+    );
+    let path = bench.eq()["path"].clone();
+
+    // A saved EQ still finds both files.
+    let mut bench = bench.restart();
+    bench.send(json!({"action": "openSaved", "path": path}));
+    assert_eq!(bench.line_names(), ["My Room", "Mono", "Mono (My EQ)"]);
+    assert_eq!(bench.eq()["error"], Value::Null);
+
+    // Without them it can still be used.
+    let mut bench = bench.restart();
+    std::fs::remove_file(&phone).unwrap();
+    bench.send(json!({"action": "openSaved", "path": path}));
+    assert_eq!(bench.eq()["error"]["text"], crate::text::FILE_ERROR);
+    assert_eq!(bench.eq()["targetError"], Value::Null);
+}
+
+#[test]
+fn keeps_the_targets_of_the_repo_apart_from_files() {
+    let mut bench = Bench::new();
+    bench.open_sample();
+    let file = bench.dir.path().join("Studio.txt");
+    write_measurement(&file, 3.0);
+    bench.send(json!({"action": "addFiles", "files": [file], "target": true}));
+    assert_eq!(bench.messages(), [crate::text::TARGET_EXISTS]);
+    assert_eq!(bench.rows().len(), 2);
+}

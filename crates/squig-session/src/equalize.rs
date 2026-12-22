@@ -85,7 +85,8 @@ impl Session {
 
     /// Brings back what an EQ was made for.
     pub(crate) fn set_context(&mut self, eq: &SavedEq) {
-        self.set_equalizer_target(&eq.target, Some(&eq.target_adjustments));
+        let file = Some(&eq.target_file).filter(|file| !file.is_empty());
+        self.set_equalizer_target(&eq.target, file.cloned(), Some(&eq.target_adjustments));
         let look = self.look();
         if let Some(Editor { parent, .. }) = &mut self.editor
             && !eq.compensation.is_empty()
@@ -169,7 +170,12 @@ impl Session {
     }
 
     /// Without values the target gets those it has on *Browse*.
-    pub(crate) fn set_equalizer_target(&mut self, name: &str, values: Option<&Values>) {
+    pub(crate) fn set_equalizer_target(
+        &mut self,
+        name: &str,
+        file: Option<String>,
+        values: Option<&Values>,
+    ) {
         let look = self.look();
         let Some(editor) = &self.editor else {
             return;
@@ -182,6 +188,7 @@ impl Session {
             .or_else(|| self.first_values(&repo, name));
         if let Some(target) = self.editor.as_mut().and_then(|e| e.target.as_mut())
             && target.name == name
+            && (file.is_none() || target.file == file)
         {
             target.adjustments = values;
             target.prepare(&look);
@@ -189,17 +196,18 @@ impl Session {
         }
         let target = if name.is_empty() {
             None
-        } else if let Some(shown) = self.shown_target(&repo, name).cloned() {
+        } else if let Some(shown) = self
+            .shown_target(&repo, name)
+            .filter(|shown| file.is_none() || shown.file == file)
+            .cloned()
+        {
             Some(self.adopt(&shown))
         } else {
             let color = self.graph.free_color(true, &[]);
-            Some(Item::new(
-                self.number(),
-                Kind::Target,
-                name.to_owned(),
-                repo,
-                color,
-            ))
+            let name = name.to_owned();
+            let mut item = Item::new(self.number(), Kind::Target, name, repo, color);
+            item.file = file;
+            Some(item)
         };
         let target = target.map(|mut target| {
             target.adjustments = values;

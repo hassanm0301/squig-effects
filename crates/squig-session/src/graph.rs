@@ -11,7 +11,7 @@ use squig_core::labels::{self, Label};
 use squig_core::plot::{Plot, Scale, Tick, Zoom};
 use squig_core::smooth::Smoother;
 use squig_core::{Band, Curve, Normalization, filter, grid};
-use squig_repo::phonebook::Phone;
+use squig_repo::phonebook::{Phone, Samples};
 use squig_repo::{Channel, OpenRepo, Variant};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -93,6 +93,8 @@ pub struct Item {
     pub kind: Kind,
     pub name: String,
     pub repo: Arc<OpenRepo>,
+    /// Address of a target on this computer. Missing if the repo has the target.
+    pub file: Option<String>,
     /// Number that the colour is made from. Negative for targets.
     pub color: i32,
     pub load: Load,
@@ -159,6 +161,7 @@ impl Item {
             kind,
             name,
             repo,
+            file: None,
             color,
             load: Load::Loading,
             adjustments: None,
@@ -182,6 +185,11 @@ impl Item {
             Kind::Phone { phone, variant } => phone.variants.get(*variant),
             Kind::Target | Kind::Bounds => None,
         }
+    }
+
+    /// Whether the measurement is on this computer and not in the repo.
+    pub fn is_own(&self) -> bool {
+        self.file.is_some() || self.variant().is_some_and(|v| v.samples == Samples::Own)
     }
 
     /// The name with the adjustments.

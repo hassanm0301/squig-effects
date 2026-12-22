@@ -12,7 +12,7 @@ use squig_core::{Band, filter};
 use squig_easyfx::preset_name;
 use squig_library::names::{MAX_NAME, clean};
 use squig_library::{Entry, Library, LibraryError, Model, ModelFolder, RepoFolder, Source};
-use squig_repo::{OpenRepo, Phone, PhoneBook, Repo, RepoConfig, Variant};
+use squig_repo::{OpenRepo, Phone, PhoneBook, Repo, RepoConfig, Variant, own};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use time::format_description::well_known::Rfc3339;
@@ -229,10 +229,14 @@ impl Session {
             phone: Phone {
                 brand: source.brand.clone(),
                 name: source.model.clone(),
-                variants: vec![Variant {
-                    label: source.model.clone(),
-                    file: source.file.clone(),
-                    ..Variant::default()
+                variants: vec![if own::is_address(&source.file) {
+                    own::variant(&source.model, &source.file)
+                } else {
+                    Variant {
+                        label: source.model.clone(),
+                        file: source.file.clone(),
+                        ..Variant::default()
+                    }
                 }],
                 ..Phone::default()
             },
