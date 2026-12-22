@@ -1,6 +1,6 @@
 # Progress
 
-Current phase: **7**. The specification is in [PLAN.md](PLAN.md).
+All seven phases are **done**. The specification is in [PLAN.md](PLAN.md).
 
 ## Phase 1: foundation and core maths — done
 
@@ -169,3 +169,52 @@ Notes:
 - Balance makes one side quieter instead of the other one louder, so it cannot distort.
 - The new window check found two real mistakes: Ctrl+F did nothing while the search field was visible, and Ctrl+click
   replaced the shown model instead of adding one.
+
+## Phase 7: finish — done
+
+Exit check, 2026-12-23, section 11.3 of the specification:
+
+| Point | Evidence |
+| --- | --- |
+| Phases and exit checks | phases 1 to 6 above |
+| CI on `main` | green: formatting, lints, tests, licences and window checks |
+| Parity checklist | complete, table in phase 6 |
+| README steps from a fresh clone | pass on this computer: `tools/install.sh` takes 69 s, then the app starts, and all 228 tests, the window checks and the sandbox checks pass. The workflow `Distributions` installs, starts, tests and runs the window checks in fresh containers of Arch Linux, Fedora, Debian testing and Ubuntu: all four green (`1f75a60`) |
+| No `TODO`, placeholder or disabled feature | none found in code or interface. The keyboard check looks at every control of every page |
+| Checklist for ear and eye | [MANUAL_CHECK.md](MANUAL_CHECK.md) |
+| Final check on the real EasyEffects | pass, once, on 2026-12-23 with EasyEffects 8.3.3: the test EQ was active, afterwards all 1174 settings, the order of the effects, the blocked apps and the bypass were identical. The test preset is deleted |
+
+Speed, release build, six curves (`tools/checks/speed.qml`): a click on a model that is in the cache draws after 8 ms at
+1200x800 and 11 ms at 2560x1440 without a graphics card, and in the next frame (16 ms) with one. Dragging a point takes 5 ms
+per move and stays at 60 pictures per second. The limit is 100 ms.
+
+EasyEffects versions, each with all of its effects at unusual values in the sandbox, restored without any difference:
+8.2.8 (32 effects, 2042 settings), 8.2.9 (34, 2468) and 8.3.3 (35, 2524).
+
+Notes:
+
+- **The final check showed a trap, which is removed now.** A restore left the preset *Squig - Restored setup* in the list of
+  EasyEffects. It holds the order of the effects but no values, so choosing it later would have reset them all. The app now
+  deletes it at the end of a restore, and section 4.5 says so. This was proven in the sandbox with a copy of the same setup
+  and with all three versions above, not by a second run on the real EasyEffects. After a restart the state is the same
+  as before the check, including the name of the last preset.
+- To make EasyEffects write its files, a backup moves one gain by less than 0.000001 dB for a moment. The file can keep that
+  value until EasyEffects saves the next time. The live value is exact.
+- **EasyEffects 8.2.8 is enough**, not 8.2.9 as the specification said. Settings per channel came with 8.2.8, and Fedora and
+  Ubuntu ship that version. Sections 1 and 4 are corrected.
+- **Bands above the number of bands are restored too.** The specification accepted losing them. A trial with a copy of a real
+  setup showed that the user would notice when raising the number again, so a restore now sends differences in two rounds.
+- `cargo run -p squig-easyfx --example final_check` compares every setting, preset, rule and saved file before and after. It
+  refuses to run outside the sandbox without `--my-own-easyeffects`.
+- Every control can be reached with Tab and has a name for screen readers (`tools/checks/keyboard.qml`). The check found that
+  the *Display* window never took the keyboard and that three buttons were all called *Reset*.
+- The window checks run without the settings of the computer. Animations and icons differ between desktops, which hid two
+  mistakes: black icons on the dark window outside of KDE, and checks that were quicker than an animation. The app now looks
+  at the icons and takes the light ones of Breeze if the desktop has dark ones.
+- Names on the graph no longer cover each other. The website lets them overlap.
+- `tools/checks/readme.sh` reads the package commands out of the README, so the `Distributions` workflow tests what people
+  really type. It runs when the README, the dependencies or the install script change, or by hand.
+- `oxc` stays at 0.158 and the oldest Rust is 1.97, because newer versions of `oxc` need a Rust that Ubuntu does not have.
+- The older Kirigami of Debian (6.32) and Ubuntu (6.29) only disturbed the window checks: these used newer functions, and
+  expected *AutoEQ…* in a toolbar that had moved it to its menu. The checks now open that menu, and also pass with letters
+  that are 25 % larger.
