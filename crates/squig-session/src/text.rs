@@ -224,4 +224,25 @@ mod tests {
         assert_eq!(text.args[1], "No such file or directory");
         assert_eq!(without_number("a (os error b)"), "a (os error b)");
     }
+
+    /// The translation tools cannot read Rust, so they get a list of the texts. `tools/translate.sh` writes it.
+    #[test]
+    fn all_texts_can_be_translated() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../squig-app/i18n/messages.js");
+        let mut list = String::from(
+            "// SPDX-License-Identifier: GPL-3.0-or-later\n\
+             // The texts of crates/squig-session/src/text.rs for the translation tools. Written by tools/translate.sh.\n\
+             const messages = [\n",
+        );
+        for text in ALL {
+            let text = text.replace('\\', "\\\\").replace('"', "\\\"");
+            list += &format!("    QT_TRANSLATE_NOOP(\"Messages\", \"{text}\"),\n");
+        }
+        list += "];\n";
+        if std::env::var_os("WRITE_MESSAGES").is_some() {
+            std::fs::write(file, &list).unwrap();
+        }
+        let written = std::fs::read_to_string(file).unwrap_or_default();
+        assert!(written == list, "run tools/translate.sh");
+    }
 }

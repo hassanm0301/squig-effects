@@ -37,9 +37,8 @@ QtObject {
     function sentence(message: var): string {
         if (!message)
             return "";
-        let text = qsTranslate("Messages", message.text);
-        (message.args ?? []).forEach((value, i) => text = text.replace(`%${i + 1}`, () => value));
-        return text;
+        const text = qsTranslate("Messages", message.text);
+        return text.replace(/%([1-9])/g, (place, number) => message.args?.[number - 1] ?? place);
     }
 
     /// A name from outside as the text of a button. A single & would mark a shortcut.
